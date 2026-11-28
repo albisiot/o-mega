@@ -1286,12 +1286,13 @@ La collezione non schierata non è mai a rischio: **si rischia solo ciò che si 
 
 ### 6.2 Limite di rarità (protezione)
 
-Il vincitore può prendere solo carte di rango **pari o inferiore alla carta più rara della propria squadra**.
+Il vincitore può prendere solo carte di rango **pari o inferiore alla carta più rara della propria squadra tra quelle che può perdere**.
 
 - Squadra di sole Delta → può prendere solo una Delta.
 - Squadra con una Omega → può prendere fino a una Omega.
+- Le copie protette (starter e carte sbloccate a livello, §6.4) non alzano il limite: una squadra di Delta con la carta di livello P078 (Alfa) prende solo Delta. Un bot che vince non ha copie protette, quindi conta tutta la sua squadra.
 
-Nota di bilanciamento: chi inserisce una sola carta rara per alzare il proprio limite mette in campo, e quindi rischia, quella stessa carta. Il rischio resta simmetrico.
+Nota di bilanciamento: chi inserisce una sola carta rara per alzare il proprio limite mette in campo, e quindi rischia, quella stessa carta. Il rischio resta simmetrico. Fino al 28 novembre 2026 il limite contava anche le copie protette, e una carta di livello rara lo alzava senza rischio; deciso dall'utente insieme alla Cronaca (`docs/PASS.md` §8), migrazione `20261128110000_conquest_limit_conquerable.sql`, test in `supabase/tests/conquest.test.sql`.
 
 Se il perdente non ha carte idonee (tutte sopra il limite o protette), il vincitore riceve un **bonus in monete** al posto della carta.
 

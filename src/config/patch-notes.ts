@@ -1,6 +1,12 @@
 // Player-facing changelog shown in the profile, newest first. Add new entries at the top.
 export const PATCH_NOTES = [
   {
+    date: "28 novembre 2026",
+    changes: [
+      "In Conquista il limite delle carte che puoi prendere ora conta solo le carte della tua squadra che puoi perdere. Le starter e le carte sbloccate a livello non lo alzano più: per prendere un'Alfa all'avversario devi schierare un'Alfa che rischi.",
+    ],
+  },
+  {
     date: "26 novembre 2026",
     changes: [
       "Tutte le 351 carte ora si guardano in 3D: sono arrivati gli ultimi 70 personaggi, da Concordato a Controluce. Millenario è un olivo che cammina tra le rovine di un tempio mentre una tartaruga lo sorpassa, Fischio è un'arbitra che ferma con i palmi i pugni di due sfidanti, Ovazione un lottatore che si gonfia agli applausi di un pubblico di cartone, Rimonta un vecchio maestro che proietta un bruto in armatura. Tocca «Guarda in 3D» nel dettaglio di qualsiasi carta.",

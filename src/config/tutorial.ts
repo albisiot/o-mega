@@ -241,7 +241,7 @@ export const TUTORIAL_STEPS = [
     points: [
       `Chi vince sceglie una delle ${match.teamSize} carte schierate da chi perde e la tiene, confermando con una pressione prolungata (${conquest.pickTimerSeconds} secondi, poi la assegna il server). Si rischia solo ciò che porti in campo, mai il resto della collezione.`,
       `Le starter non si possono prendere, ma in squadra servono almeno ${conquest.minConquerableCards} carte non starter.`,
-      "Puoi prendere solo carte rare al massimo quanto la più rara della tua squadra: con sole Delta prendi solo Delta. Portare una Omega alza il limite, ma la mette a rischio.",
+      "Puoi prendere solo carte rare al massimo quanto la più rara della tua squadra che puoi perdere: con sole Delta prendi solo Delta. Starter e carte di livello non alzano il limite. Portare una Omega lo alza, ma la mette a rischio.",
       `Protezioni: massimo ${conquest.maxCardsLostPerDay} carte perse al giorno, una sfida ogni ${conquest.samePairCooldownHours} ore con lo stesso avversario, e una carta appena conquistata non torna in Conquista per ${conquest.conqueredCardLockHours} ore.`,
       `Se in ${matchmaking.conquestBotAfterSeconds} secondi non si trova nessuno sfidi un bot a caso. Se vinci ricevi una copia di una sua carta, se perdi la carta presa dal bot esce dal gioco.`,
     ],

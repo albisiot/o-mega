@@ -311,6 +311,63 @@ begin
   assert (select reward_coins_a = 10 and reward_coins_b = 10 from public.matches where id = v_match), 'draw coins';
 end $$;
 
+-- The limit counts only the cards the winner could lose (SPEC §6.2): a protected copy does
+-- not raise it. E fields 3 Delta, the level card P078 (Alfa, protected like a starter) and a
+-- starter; B fields a Delta, a Beta and an Alfa. Only B's Delta is on offer.
+do $$
+declare
+  v_b uuid := '00000000-0000-4000-8000-0000000000b2';
+  v_e uuid := '00000000-0000-4000-8000-0000000000e5';
+  v_level uuid;
+  v_starter uuid;
+  v_team_e uuid[];
+  v_team_b uuid[];
+  v_match uuid;
+  v_claim public.conquest_claims;
+begin
+  insert into auth.users (id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+  values (v_e, 'authenticated', 'authenticated', 'cq-e@example.test', '{"full_name": "Conquista E"}', now(), now());
+  insert into public.profiles (id, username) values (v_e, 'Conquista_E');
+  perform public.grant_starter_set(v_e);
+  update public.profiles set conquest_unlocked = true where id = v_e;
+
+  -- The starter first: once the level card exists, it is `is_starter` too.
+  select id into v_starter from public.card_instances
+  where owner_id = v_e and is_starter and acquired_via = 'starter' order by id limit 1;
+  insert into public.card_instances (definition_id, owner_id, acquired_via, is_starter)
+  select id, v_e, 'level_unlock', true from public.card_definitions where code = 'P078'
+  returning id into v_level;
+
+  v_team_e := (
+    select array_agg(pg_temp.give(v_e, s.code)) from (
+      select d.code from public.card_definitions d
+      where d.rarity_code = 'delta' and d.is_active and d.unlock_level is null
+        and not exists (select 1 from public.card_instances i where i.owner_id = v_e and i.definition_id = d.id)
+      order by d.code limit 3
+    ) s
+  ) || v_level || v_starter;
+  v_team_b := array[
+    (select pg_temp.give(v_b, s.code) from (
+      select d.code from public.card_definitions d
+      where d.rarity_code = 'delta' and d.is_active and d.unlock_level is null
+        and not exists (select 1 from public.card_instances i where i.owner_id = v_b and i.definition_id = d.id)
+      order by d.code limit 1
+    ) s),
+    pg_temp.give(v_b, 'P041'),
+    pg_temp.give(v_b, 'P051')
+  ] || pg_temp.starters(v_b, 2);
+  assert (select rarity_code from public.card_definitions where code = 'P078') = 'alfa', 'P078 should be an Alfa';
+  assert (select rarity_code from public.card_definitions where code = 'P041') = 'beta', 'P041 should be a Beta';
+  assert (select rarity_code from public.card_definitions where code = 'P051') = 'alfa', 'P051 should be an Alfa';
+
+  v_match := public.create_pvp_match('conquest', v_e, v_team_e, v_b, v_team_b, current_setting('test.threats')::uuid[]);
+  perform public.finish_match(v_match, 'a', 'completed');
+  select * into v_claim from public.conquest_claims where match_id = v_match;
+  assert v_claim.resolved_at is null, 'the pick should be open';
+  assert v_claim.eligible_instance_ids = array[v_team_b[1]],
+    'only the Delta should be on offer: the protected Alfa raised the limit';
+end $$;
+
 -- XP and levels.
 do $$
 begin
