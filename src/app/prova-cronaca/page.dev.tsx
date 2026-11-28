@@ -56,7 +56,8 @@ const PIECES: Piece[] = [
     text: "Holdout non può morire, ma può diventare pietra. E la pietra non trattiene niente." },
   { tier: 16, kind: "enemy", name: "Nicola Lenti", sub: "Fuori dalle carte", initial: "N", tag: "S1 · Cap. 6", card: null,
     text: "Il capo dei Figli dell'Ultima è il fratello di Ottavia. Vuole che l'esplosione finisca: torneranno tutti, dice." },
-  { tier: 18, kind: "moment", name: "Holdout", sub: "Apre gli occhi", tag: "S2 · Cap. 2", card: HOLDOUT,
+  { tier: 18, kind: "moment", name: "Holdout", sub: "Apre gli occhi", tag: "S2 · Cap. 2",
+    card: card("P057", "Holdout", "neutrals", "omega", ["apre-gli-occhi", "Apre gli occhi"]),
     text: "Ogni lettera rimessa nell'anello lo fa respirare meglio. Con quattro lettere l'esplosione torna indietro di un battito, e lui apre gli occhi." },
   { tier: 20, kind: "enemy", name: "Eudaemon", sub: "Beta · P175", tag: "S2 · Cap. 4", card: card("P175", "Eudaemon", "villains", "beta"),
     text: "La Compagnia trivellò sapendo cosa c'era sotto. L'ordine lo diede lui." },
@@ -64,7 +65,8 @@ const PIECES: Piece[] = [
     text: "Era l'armatura del capoturno della trivella. Il capoturno è sparito quella notte, e da allora la muove una lettera." },
   { tier: 24, kind: "passage", name: "La voce", sub: "Otto lettere", initial: "Ω", tag: "S2 · Cap. 6", card: null,
     text: "Con otto lettere muove una mano e parla per la prima volta: «Quando saranno tutte e ventiquattro, potrò lasciare.»" },
-  { tier: 26, kind: "moment", name: "Efisio Puddu", sub: "Il suo nome", tag: "S3 · Cap. 3", card: HOLDOUT,
+  { tier: 26, kind: "moment", name: "Efisio Puddu", sub: "Il suo nome", tag: "S3 · Cap. 3",
+    card: card("P057", "Holdout", "neutrals", "omega", ["turno-di-notte", "Turno di notte"]),
     text: "Quella notte sulla trivella c'era il turno di notte: quarantadue operai delle Fosse. Quarantuno sono spariti, e tra loro c'è Efisio Puddu." },
   { tier: 28, kind: "shift", name: "Novenarium", sub: "Omega · P217", tag: "S3 · Cap. 4", card: card("P217", "Novenarium", "villains", "omega"),
     text: "I nove secondi dell'Ora Zero, che non sono mai finiti. L'ultima chiamata del turno alla radio: «Camera Tre, siamo pronti.»" },
@@ -92,7 +94,7 @@ function tiers(reached: number): ChronicleTier[] {
     else if (MILESTONES.has(tier)) premium = reward({ packs: 2 });
     else if (tier === 10) premium = reward({ cards: [card("P057", "Holdout", "neutrals", "omega", ["gold", "Oro"])] });
     else if (piece?.card && piece.kind !== "moment" && piece.card.rarity.rank <= 4) premium = reward({ cards: [piece.card] });
-    else if (piece?.kind === "moment") premium = reward({ packs: 2 });
+    else if (piece?.kind === "moment") premium = piece.card?.variant ? reward({ cards: [piece.card] }) : reward({ packs: 2 });
     else if (piece) premium = reward({ shards: 2 });
     else if (tier === 25) premium = reward({ shards: 3 });
     else premium = reward({ coins: 30 });
