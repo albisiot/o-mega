@@ -6,6 +6,7 @@ import { CardDetailProvider, useCardDetail } from "@/components/card-detail";
 import { CardLooksProvider, useCardLooks } from "@/components/card-looks";
 import { DragGhost } from "@/components/drag-ghost";
 import { useEventPointsFor } from "@/components/event-banner";
+import { ChroniclePointsChip } from "@/components/chronicle-view";
 import { HandCard } from "@/components/hand-card";
 import { InfoTip } from "@/components/info-tip";
 import { PlayerAvatar } from "@/components/player-avatar";
@@ -896,6 +897,7 @@ function TripleResult({ view, rival }: { view: TripleView; rival: string }) {
           <RankedResultChips ranked={view.ranked} chip={chip} />
           <RewardChips reward={reward} chip={chip} />
           {eventPoints && <p className={`${chip} bg-comic-yellow text-black`}>{describeEventPoints(eventPoints)}</p>}
+          <ChroniclePointsChip refId={view.id} chip={chip} />
           {view.level_rewards.map((reward) => (
             <p key={reward.level} className={`${chip} bg-comic-cyan text-black`}>
               Livello {reward.level}! +{reward.coins} monete

@@ -5,6 +5,7 @@ import { CardDetailProvider, useCardDetail } from "@/components/card-detail";
 import { CardLookLayers, CardLooksProvider, useCardLooks } from "@/components/card-looks";
 import { Silhouette } from "@/components/card-view";
 import { useEventPointsFor } from "@/components/event-banner";
+import { ChroniclePointsChip } from "@/components/chronicle-view";
 import { PlayerAvatar } from "@/components/player-avatar";
 import {
   artMotion,
@@ -1545,6 +1546,7 @@ function QuadrantResult({ view, rival }: { view: QuadrantView; rival: string }) 
           <RankedResultChips ranked={view.ranked} chip={chip} />
           <RewardChips reward={reward} chip={chip} />
           {eventPoints && <p className={`${chip} bg-comic-yellow text-black`}>{describeEventPoints(eventPoints)}</p>}
+          <ChroniclePointsChip refId={view.id} chip={chip} />
           {view.level_rewards.map((reward) => (
             <p key={reward.level} className={`${chip} bg-comic-cyan text-black`}>
               Livello {reward.level}! +{reward.coins} monete

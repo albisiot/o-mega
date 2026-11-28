@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ComponentType } from "react";
 import { markHomeReady } from "@/components/app-splash";
+import { ChronicleHomeTile, useChronicleStatus } from "@/components/chronicle-view";
 import { CoinBadge } from "@/components/coin-badge";
 import { HomeObjectivesBar } from "@/components/daily-objectives";
 import { EventBanner } from "@/components/event-banner";
@@ -125,6 +126,8 @@ export function HomeScreen({ profile }: { profile: Profile }) {
   // The home fits the screen above the bottom bar and never scrolls: the pack panel and Gioca
   // share the room left, and a short window (Safari on a small phone) gets the compact sizes.
   useLockedScreen(true);
+  // La Cronaca del mese: the first call of the month also gives the pass card (SPEC §8.9).
+  const chronicle = useChronicleStatus().status;
 
   return (
     <div className="home-shell">
@@ -158,10 +161,11 @@ export function HomeScreen({ profile }: { profile: Profile }) {
           </Link>
         )}
 
-        {/* Today in one row: the objectives and, while there is one, the event. */}
+        {/* Today in one row: the objectives and, while there are, the event and the Cronaca. */}
         <div className="flex shrink-0 gap-2">
           <HomeObjectivesBar />
-          <EventBanner compact />
+          <EventBanner compact narrow={Boolean(chronicle?.chronicle)} />
+          <ChronicleHomeTile status={chronicle} />
         </div>
 
         <PackPanel

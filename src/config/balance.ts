@@ -762,6 +762,28 @@ export const balance = {
   },
 
   /**
+   * La Cronaca del mese (SPEC §8.9, docs/PASS.md): defaults of a new Cronaca, which keeps its own
+   * copy of them. Points come only from threats a copy of the protagonist plays.
+   */
+  chronicle: {
+    /** Coins the premium track costs. */
+    premiumPrice: 1000,
+    /** Points of each target: one target per day of the month. */
+    tierPoints: 50,
+    /** Cronaca points a player can earn in a game day: two targets. */
+    dailyCap: 100,
+    /** Each threat a copy of the protagonist plays. */
+    playPoints: 10,
+    /** In more when it wins the threat (or passes it in Emergenza). */
+    winPoints: 15,
+    /** In more for the first threat of the game day. */
+    firstOfDayPoints: 25,
+    /** Matches against the same player that earn points within the window, as in the events. */
+    sameOpponentMatches: 3,
+    sameOpponentWindowHours: 24,
+  },
+
+  /**
    * Sfide a tema (SPEC §8.8): an existing mode, for a while, played only with some characters.
    * Admins create them from /gestione-sfide; the server checks every squad when the match starts.
    */

@@ -1247,6 +1247,351 @@ export type Database = {
           },
         ]
       }
+      chronicle_cards: {
+        Row: {
+          chronicle_id: string
+          granted_at: string
+          instance_id: string
+          opening_id: string | null
+          seen_at: string | null
+          user_id: string
+        }
+        Insert: {
+          chronicle_id: string
+          granted_at?: string
+          instance_id: string
+          opening_id?: string | null
+          seen_at?: string | null
+          user_id: string
+        }
+        Update: {
+          chronicle_id?: string
+          granted_at?: string
+          instance_id?: string
+          opening_id?: string | null
+          seen_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chronicle_cards_chronicle_id_fkey"
+            columns: ["chronicle_id"]
+            isOneToOne: false
+            referencedRelation: "chronicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicle_cards_instance_id_fkey"
+            columns: ["instance_id"]
+            isOneToOne: false
+            referencedRelation: "card_instances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicle_cards_opening_id_fkey"
+            columns: ["opening_id"]
+            isOneToOne: false
+            referencedRelation: "pack_openings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicle_cards_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chronicle_points: {
+        Row: {
+          chronicle_id: string
+          created_at: string
+          day: string
+          first_of_day: boolean
+          id: string
+          opponent_id: string | null
+          plays: number
+          points: number
+          ref_id: string
+          round: number
+          source: string
+          user_id: string
+          wins: number
+        }
+        Insert: {
+          chronicle_id: string
+          created_at?: string
+          day: string
+          first_of_day?: boolean
+          id?: string
+          opponent_id?: string | null
+          plays: number
+          points: number
+          ref_id: string
+          round?: number
+          source: string
+          user_id: string
+          wins: number
+        }
+        Update: {
+          chronicle_id?: string
+          created_at?: string
+          day?: string
+          first_of_day?: boolean
+          id?: string
+          opponent_id?: string | null
+          plays?: number
+          points?: number
+          ref_id?: string
+          round?: number
+          source?: string
+          user_id?: string
+          wins?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chronicle_points_chronicle_id_fkey"
+            columns: ["chronicle_id"]
+            isOneToOne: false
+            referencedRelation: "chronicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicle_points_opponent_id_fkey"
+            columns: ["opponent_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicle_points_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chronicle_premium: {
+        Row: {
+          bought_at: string
+          chronicle_id: string
+          price: number
+          user_id: string
+        }
+        Insert: {
+          bought_at?: string
+          chronicle_id: string
+          price: number
+          user_id: string
+        }
+        Update: {
+          bought_at?: string
+          chronicle_id?: string
+          price?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chronicle_premium_chronicle_id_fkey"
+            columns: ["chronicle_id"]
+            isOneToOne: false
+            referencedRelation: "chronicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicle_premium_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chronicle_rewards: {
+        Row: {
+          chronicle_id: string
+          coins: number
+          granted_at: string
+          id: string
+          opening_ids: string[]
+          packs: number
+          seen_at: string | null
+          shards: number
+          tier: number
+          track: string
+          user_id: string
+        }
+        Insert: {
+          chronicle_id: string
+          coins?: number
+          granted_at?: string
+          id?: string
+          opening_ids?: string[]
+          packs?: number
+          seen_at?: string | null
+          shards?: number
+          tier: number
+          track: string
+          user_id: string
+        }
+        Update: {
+          chronicle_id?: string
+          coins?: number
+          granted_at?: string
+          id?: string
+          opening_ids?: string[]
+          packs?: number
+          seen_at?: string | null
+          shards?: number
+          tier?: number
+          track?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chronicle_rewards_chronicle_id_fkey"
+            columns: ["chronicle_id"]
+            isOneToOne: false
+            referencedRelation: "chronicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicle_rewards_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chronicle_tiers: {
+        Row: {
+          card_definition_ids: string[]
+          card_variant_ids: string[]
+          chronicle_id: string
+          coins: number
+          packs: number
+          shards: number
+          tier: number
+          track: string
+        }
+        Insert: {
+          card_definition_ids?: string[]
+          card_variant_ids?: string[]
+          chronicle_id: string
+          coins?: number
+          packs?: number
+          shards?: number
+          tier: number
+          track: string
+        }
+        Update: {
+          card_definition_ids?: string[]
+          card_variant_ids?: string[]
+          chronicle_id?: string
+          coins?: number
+          packs?: number
+          shards?: number
+          tier?: number
+          track?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chronicle_tiers_chronicle_id_fkey"
+            columns: ["chronicle_id"]
+            isOneToOne: false
+            referencedRelation: "chronicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chronicles: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          daily_cap: number
+          description: string
+          ends_at: string
+          first_of_day_points: number
+          id: string
+          is_active: boolean
+          month: string
+          pieces: Json
+          play_points: number
+          premium_price: number
+          protagonist_id: string
+          starts_at: string
+          tier_points: number
+          title: string
+          updated_at: string
+          win_points: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          daily_cap: number
+          description?: string
+          ends_at: string
+          first_of_day_points: number
+          id?: string
+          is_active?: boolean
+          month: string
+          pieces?: Json
+          play_points: number
+          premium_price: number
+          protagonist_id: string
+          starts_at: string
+          tier_points: number
+          title: string
+          updated_at?: string
+          win_points: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          daily_cap?: number
+          description?: string
+          ends_at?: string
+          first_of_day_points?: number
+          id?: string
+          is_active?: boolean
+          month?: string
+          pieces?: Json
+          play_points?: number
+          premium_price?: number
+          protagonist_id?: string
+          starts_at?: string
+          tier_points?: number
+          title?: string
+          updated_at?: string
+          win_points?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chronicles_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicles_protagonist_id_fkey"
+            columns: ["protagonist_id"]
+            isOneToOne: false
+            referencedRelation: "card_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chronicles_protagonist_id_fkey"
+            columns: ["protagonist_id"]
+            isOneToOne: false
+            referencedRelation: "card_definitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coin_ledger: {
         Row: {
           amount: number
@@ -6234,6 +6579,7 @@ export type Database = {
       admin_bosses_payload: { Args: never; Returns: Json }
       admin_card_sets_payload: { Args: never; Returns: Json }
       admin_challenges_payload: { Args: never; Returns: Json }
+      admin_chronicles_payload: { Args: never; Returns: Json }
       admin_combat_kits: { Args: never; Returns: Json }
       admin_coop_payload: { Args: never; Returns: Json }
       admin_create_bonus_code: {
@@ -6254,6 +6600,7 @@ export type Database = {
       admin_delete_achievement: { Args: { p_id: string }; Returns: Json }
       admin_delete_boss: { Args: { p_code: string }; Returns: Json }
       admin_delete_challenge: { Args: { p_id: string }; Returns: Json }
+      admin_delete_chronicle: { Args: { p_id: string }; Returns: Json }
       admin_delete_combat_kit: {
         Args: { p_definition: string }
         Returns: boolean
@@ -6276,6 +6623,7 @@ export type Database = {
       admin_list_bonus_codes: { Args: never; Returns: Json }
       admin_list_card_sets: { Args: never; Returns: Json }
       admin_list_challenges: { Args: never; Returns: Json }
+      admin_list_chronicles: { Args: never; Returns: Json }
       admin_list_daily_objectives: { Args: never; Returns: Json }
       admin_list_events: { Args: never; Returns: Json }
       admin_list_pack_cards: { Args: never; Returns: Json }
@@ -6330,6 +6678,10 @@ export type Database = {
           p_tiers?: Json
           p_title: string
         }
+        Returns: Json
+      }
+      admin_save_chronicle: {
+        Args: { p_data: Json; p_id: string }
         Returns: Json
       }
       admin_save_combat_kit: {
@@ -6471,6 +6823,10 @@ export type Database = {
         Args: { p_active: boolean; p_id: string }
         Returns: Json
       }
+      admin_set_chronicle_active: {
+        Args: { p_active: boolean; p_id: string }
+        Returns: Json
+      }
       admin_set_daily_objective_active: {
         Args: { p_code: string; p_is_active: boolean }
         Returns: Json
@@ -6535,6 +6891,18 @@ export type Database = {
         Returns: Json
       }
       assert_modes_open: { Args: { p_keys: string[] }; Returns: undefined }
+      award_chronicle_points: {
+        Args: {
+          p_opponent: string
+          p_plays: number
+          p_ref: string
+          p_round: number
+          p_source: string
+          p_user: string
+          p_wins: number
+        }
+        Returns: number
+      }
       award_event_points: {
         Args: {
           p_kind: string
@@ -6596,6 +6964,7 @@ export type Database = {
           instance_id: string
         }[]
       }
+      buy_chronicle_premium: { Args: never; Returns: Json }
       buy_pack: { Args: never; Returns: Json }
       buy_special_pack: {
         Args: { p_pack_id: string; p_version: number }
@@ -6910,6 +7279,32 @@ export type Database = {
         Args: { p_instance_ids: string[]; p_size: number; p_user: string }
         Returns: string[]
       }
+      chronicle_card_payload: {
+        Args: { p_definition_id: string; p_variant_id: string }
+        Returns: Json
+      }
+      chronicle_next_payload: { Args: never; Returns: Json }
+      chronicle_payload: {
+        Args: { p_chronicle: string; p_user: string }
+        Returns: Json
+      }
+      chronicle_pieces_valid: {
+        Args: { p_count: number; p_pieces: Json }
+        Returns: boolean
+      }
+      chronicle_reached: {
+        Args: { p_chronicle: string; p_user: string }
+        Returns: number
+      }
+      chronicle_reward_payload: {
+        Args: { p_tier: Database["public"]["Tables"]["chronicle_tiers"]["Row"] }
+        Returns: Json
+      }
+      chronicle_tier_count: { Args: { p_month: string }; Returns: number }
+      chronicle_total: {
+        Args: { p_chronicle: string; p_user: string }
+        Returns: number
+      }
       claim_achievement: { Args: { p_achievement_id: string }; Returns: Json }
       claim_combat_arena_prize: { Args: { p_season: string }; Returns: Json }
       claim_conquest_card: {
@@ -7218,6 +7613,7 @@ export type Database = {
         }
         Returns: string
       }
+      current_chronicle_id: { Args: { p_at?: string }; Returns: string }
       current_event_id: { Args: { p_at?: string }; Returns: string }
       daily_objective_card_fits: {
         Args: { p_faction: string; p_params: Json; p_rank: number }
@@ -7432,6 +7828,10 @@ export type Database = {
         Args: { p_season: string; p_user: string }
         Returns: Json
       }
+      ensure_chronicle_card: {
+        Args: { p_chronicle: string; p_user: string }
+        Returns: string
+      }
       ensure_daily_objectives: { Args: { p_user: string }; Returns: string }
       event_admits_everyone: {
         Args: { p_factions: string[]; p_rarities: string[]; p_traits: string[] }
@@ -7509,6 +7909,8 @@ export type Database = {
         Returns: Json
       }
       get_challenges: { Args: never; Returns: Json }
+      get_chronicle: { Args: never; Returns: Json }
+      get_chronicle_points_for: { Args: { p_ref_id: string }; Returns: Json }
       get_collection: {
         Args: never
         Returns: {
@@ -7571,6 +7973,15 @@ export type Database = {
       grant_challenge_tier: {
         Args: {
           p_tier: Database["public"]["Tables"]["challenge_tiers"]["Row"]
+          p_user: string
+        }
+        Returns: undefined
+      }
+      grant_chronicle_tier: {
+        Args: {
+          p_chronicle: string
+          p_tier: number
+          p_track: string
           p_user: string
         }
         Returns: undefined
@@ -7727,6 +8138,10 @@ export type Database = {
       level_for_xp: { Args: { p_xp: number }; Returns: number }
       mark_challenge_rewards_seen: {
         Args: { p_challenge_id: string }
+        Returns: undefined
+      }
+      mark_chronicle_rewards_seen: {
+        Args: { p_chronicle: string }
         Returns: undefined
       }
       mark_end_notice_seen: {
@@ -8081,6 +8496,10 @@ export type Database = {
         Returns: undefined
       }
       pack_opening_payload: { Args: { p_opening_id: string }; Returns: Json }
+      pay_chronicle_tiers: {
+        Args: { p_chronicle: string; p_user: string }
+        Returns: undefined
+      }
       phoenix_back: {
         Args: { p_definition_id: string; p_match_id: string; p_side: string }
         Returns: boolean

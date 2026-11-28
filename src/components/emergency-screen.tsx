@@ -9,6 +9,7 @@ import { EmergencyComic } from "@/components/emergency-comic";
 import { Silhouette } from "@/components/card-view";
 import { BackLink } from "@/components/comic-parts";
 import { useEventPointsFor } from "@/components/event-banner";
+import { ChroniclePointsChip } from "@/components/chronicle-view";
 import { HandCard } from "@/components/hand-card";
 import { InfoTip } from "@/components/info-tip";
 import { LoadingScreen } from "@/components/loading-screen";
@@ -848,6 +849,9 @@ function RunResult({ run, rules }: { run: EmergencyRun; rules: EmergencyView["ru
               <p className="-skew-x-8 bg-comic-yellow px-2.5 py-0.5 text-[13px] font-extrabold text-black">
                 {describeEventPoints(eventPoints)}
               </p>
+            )}
+            {kind !== "week" && !challenge && (
+              <ChroniclePointsChip refId={run.id ?? null} chip="-skew-x-8 px-2.5 py-0.5 text-[13px] font-extrabold" />
             )}
           </div>
           <p className="relative text-[13px] font-semibold">

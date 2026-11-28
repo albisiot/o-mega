@@ -20,6 +20,7 @@ import { HandCard } from "@/components/hand-card";
 import { InfoTip } from "@/components/info-tip";
 import { TieInfo } from "@/components/tie-info";
 import { useEventPointsFor } from "@/components/event-banner";
+import { ChroniclePointsChip } from "@/components/chronicle-view";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { StoryRewardPanel, useStoryReward } from "@/components/story-reward";
 import { ThreatDiorama } from "@/components/threat-diorama";
@@ -1332,6 +1333,7 @@ function MatchResult({
           {describeEventPoints(eventPoints)}
         </p>
       )}
+      <ChroniclePointsChip refId={view.id} chip={chip} />
     </>
   );
   const levels = (

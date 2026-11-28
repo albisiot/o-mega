@@ -116,6 +116,13 @@ export const ADMIN_TOOLS: AdminTool[] = [
     icon: "M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z",
   },
   {
+    href: "/gestione-cronache",
+    name: "Cronache",
+    description: "Il pass del mese: tavola, punti e premi",
+    group: "events",
+    icon: "M6 3h12v18l-6-4-6 4zM9 8h6M9 12h4",
+  },
+  {
     href: "/gestione-obiettivi",
     name: "Obiettivi del giorno",
     description: "Missioni giornaliere",

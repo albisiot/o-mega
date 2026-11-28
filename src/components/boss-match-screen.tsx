@@ -7,6 +7,7 @@ import { BossDiorama } from "@/components/boss-diorama";
 import { CardDetailProvider, useCardDetail } from "@/components/card-detail";
 import { CardLooksProvider, useCardLooks } from "@/components/card-looks";
 import { useEventPointsFor } from "@/components/event-banner";
+import { ChroniclePointsChip } from "@/components/chronicle-view";
 import { HandCard } from "@/components/hand-card";
 import { InfoTip } from "@/components/info-tip";
 import { PlayerAvatar } from "@/components/player-avatar";
@@ -956,6 +957,7 @@ function BossResult({ view, rival }: { view: BossView; rival: string }) {
               {describeEventPoints(eventPoints)}
             </p>
           )}
+          <ChroniclePointsChip refId={view.id} chip={chip} />
           {view.level_rewards.map((reward) => (
             <p key={reward.level} className={`${chip} bg-comic-cyan text-black`}>
               Livello {reward.level}! +{reward.coins} monete

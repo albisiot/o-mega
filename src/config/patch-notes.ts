@@ -3,6 +3,7 @@ export const PATCH_NOTES = [
   {
     date: "28 novembre 2026",
     changes: [
+      "Dal 1° dicembre arriva la Cronaca del mese: ogni mese un personaggio. Il primo del mese ricevi la sua carta, e ogni volta che la giochi fai punti: un traguardo per ogni giorno del mese, e ogni due traguardi si svela un pezzo della sua storia. La pista gratis è per tutti; con 1000 monete sblocchi anche la premium, con le carte dei personaggi della storia e, all'ultimo traguardo, una variante disegnata apposta. Si comincia con Holdout: la trovi nella home, accanto agli Obiettivi.",
       "In Conquista il limite delle carte che puoi prendere ora conta solo le carte della tua squadra che puoi perdere. Le starter e le carte sbloccate a livello non lo alzano più: per prendere un'Alfa all'avversario devi schierare un'Alfa che rischi.",
     ],
   },
