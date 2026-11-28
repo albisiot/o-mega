@@ -550,6 +550,30 @@ export type Database = {
           },
         ]
       }
+      card_sets: {
+        Row: {
+          code: string
+          created_at: string
+          name: string
+          position: number
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          name: string
+          position: number
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          name?: string
+          position?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       card_transfers: {
         Row: {
           created_at: string
@@ -608,30 +632,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      card_sets: {
-        Row: {
-          code: string
-          created_at: string
-          name: string
-          position: number
-          updated_at: string
-        }
-        Insert: {
-          code: string
-          created_at?: string
-          name: string
-          position: number
-          updated_at?: string
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          name?: string
-          position?: number
-          updated_at?: string
-        }
-        Relationships: []
       }
       card_variants: {
         Row: {
@@ -1282,6 +1282,196 @@ export type Database = {
           },
         ]
       }
+      combat_arena_ledger: {
+        Row: {
+          battle_id: string | null
+          created_at: string
+          delta: number
+          id: number
+          outcome: string | null
+          points_after: number
+          reason: string
+          season: string
+          user_id: string
+        }
+        Insert: {
+          battle_id?: string | null
+          created_at?: string
+          delta: number
+          id?: never
+          outcome?: string | null
+          points_after: number
+          reason: string
+          season: string
+          user_id: string
+        }
+        Update: {
+          battle_id?: string | null
+          created_at?: string
+          delta?: number
+          id?: never
+          outcome?: string | null
+          points_after?: number
+          reason?: string
+          season?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combat_arena_ledger_battle_id_fkey"
+            columns: ["battle_id"]
+            isOneToOne: false
+            referencedRelation: "combat_battles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combat_arena_ledger_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      combat_arena_offers: {
+        Row: {
+          day: string
+          made_at: string
+          offers: Json
+          refreshes: number
+          user_id: string
+        }
+        Insert: {
+          day: string
+          made_at?: string
+          offers: Json
+          refreshes?: number
+          user_id: string
+        }
+        Update: {
+          day?: string
+          made_at?: string
+          offers?: Json
+          refreshes?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combat_arena_offers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      combat_arena_players: {
+        Row: {
+          defenses_seen_at: string
+          points: number
+          season: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          defenses_seen_at?: string
+          points?: number
+          season?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          defenses_seen_at?: string
+          points?: number
+          season?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combat_arena_players_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      combat_arena_season_results: {
+        Row: {
+          challenges: number
+          claimed_at: string | null
+          coins: number
+          id: string
+          league: string
+          opening_ids: string[]
+          packs: number
+          place: number
+          points: number
+          season: string
+          user_id: string
+          wins: number
+        }
+        Insert: {
+          challenges: number
+          claimed_at?: string | null
+          coins?: number
+          id?: string
+          league: string
+          opening_ids?: string[]
+          packs?: number
+          place: number
+          points: number
+          season: string
+          user_id: string
+          wins: number
+        }
+        Update: {
+          challenges?: number
+          claimed_at?: string | null
+          coins?: number
+          id?: string
+          league?: string
+          opening_ids?: string[]
+          packs?: number
+          place?: number
+          points?: number
+          season?: string
+          user_id?: string
+          wins?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combat_arena_season_results_season_fkey"
+            columns: ["season"]
+            isOneToOne: false
+            referencedRelation: "combat_arena_seasons"
+            referencedColumns: ["season"]
+          },
+          {
+            foreignKeyName: "combat_arena_season_results_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      combat_arena_seasons: {
+        Row: {
+          closed_at: string
+          season: string
+        }
+        Insert: {
+          closed_at?: string
+          season: string
+        }
+        Update: {
+          closed_at?: string
+          season?: string
+        }
+        Relationships: []
+      }
       combat_battles: {
         Row: {
           actions: Json
@@ -1290,6 +1480,12 @@ export type Database = {
           created_at: string
           finished_at: string | null
           id: string
+          kind: string
+          opponent: Json | null
+          opponent_id: string | null
+          opponent_points_change: number | null
+          opponent_tactics: Json | null
+          points_change: number | null
           result: Json | null
           rules: Json
           seed: number
@@ -1307,6 +1503,12 @@ export type Database = {
           created_at?: string
           finished_at?: string | null
           id?: string
+          kind?: string
+          opponent?: Json | null
+          opponent_id?: string | null
+          opponent_points_change?: number | null
+          opponent_tactics?: Json | null
+          points_change?: number | null
           result?: Json | null
           rules: Json
           seed: number
@@ -1324,6 +1526,12 @@ export type Database = {
           created_at?: string
           finished_at?: string | null
           id?: string
+          kind?: string
+          opponent?: Json | null
+          opponent_id?: string | null
+          opponent_points_change?: number | null
+          opponent_tactics?: Json | null
+          points_change?: number | null
           result?: Json | null
           rules?: Json
           seed?: number
@@ -1336,7 +1544,86 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "combat_battles_opponent_id_fkey"
+            columns: ["opponent_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "combat_battles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      combat_defenses: {
+        Row: {
+          card_instance_ids: string[]
+          definition_ids: string[]
+          tactics: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          card_instance_ids: string[]
+          definition_ids: string[]
+          tactics: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          card_instance_ids?: string[]
+          definition_ids?: string[]
+          tactics?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combat_defenses_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      combat_kit_notices: {
+        Row: {
+          definition_id: string
+          noticed_at: string
+          user_id: string
+        }
+        Insert: {
+          definition_id: string
+          noticed_at?: string
+          user_id: string
+        }
+        Update: {
+          definition_id?: string
+          noticed_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combat_kit_notices_definition_id_fkey"
+            columns: ["definition_id"]
+            isOneToOne: false
+            referencedRelation: "card_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combat_kit_notices_definition_id_fkey"
+            columns: ["definition_id"]
+            isOneToOne: false
+            referencedRelation: "card_definitions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "combat_kit_notices_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -6049,6 +6336,15 @@ export type Database = {
         Args: { p_definition: string; p_kit: Json }
         Returns: number
       }
+      admin_save_combat_unlock: {
+        Args: {
+          p_basis: string
+          p_count: number
+          p_mode: string
+          p_since: string
+        }
+        Returns: Json
+      }
       admin_save_coop_chapter: {
         Args: {
           p_chapter: number
@@ -6615,6 +6911,7 @@ export type Database = {
         Returns: string[]
       }
       claim_achievement: { Args: { p_achievement_id: string }; Returns: Json }
+      claim_combat_arena_prize: { Args: { p_season: string }; Returns: Json }
       claim_conquest_card: {
         Args: { p_card_instance_id: string; p_match_id: string }
         Returns: Json
@@ -6646,6 +6943,75 @@ export type Database = {
       }
       combat_abandon: { Args: { p_battle: string }; Returns: boolean }
       combat_active: { Args: never; Returns: string }
+      combat_arena_board_entry: {
+        Args: {
+          p_challenges: number
+          p_place: number
+          p_points: number
+          p_user: string
+          p_wins: number
+        }
+        Returns: Json
+      }
+      combat_arena_board_rows: {
+        Args: { p_season: string }
+        Returns: {
+          challenges: number
+          points: number
+          reached_at: string
+          user_id: string
+          wins: number
+        }[]
+      }
+      combat_arena_close_seasons: { Args: never; Returns: undefined }
+      combat_arena_create: {
+        Args: {
+          p_auto: boolean
+          p_card_instance_ids: string[]
+          p_offer: number
+          p_rules: Json
+          p_seed: number
+          p_setup: Json
+          p_tactics: Json
+          p_user: string
+        }
+        Returns: string
+      }
+      combat_arena_league_of: { Args: { p_points: number }; Returns: string }
+      combat_arena_make_offers: { Args: { p_user: string }; Returns: Json }
+      combat_arena_news: { Args: never; Returns: number }
+      combat_arena_next_league_at: {
+        Args: { p_points: number }
+        Returns: number
+      }
+      combat_arena_nominal: {
+        Args: { p_opponent_points: number; p_outcome: string; p_points: number }
+        Returns: number
+      }
+      combat_arena_player_state: {
+        Args: { p_user: string }
+        Returns: {
+          defenses_seen_at: string
+          points: number
+          season: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "combat_arena_players"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      combat_arena_points: { Args: { p_user: string }; Returns: number }
+      combat_arena_refresh: { Args: never; Returns: Json }
+      combat_arena_reset: { Args: { p_points: number }; Returns: number }
+      combat_arena_score: {
+        Args: { p_battle: string; p_outcome: string }
+        Returns: undefined
+      }
+      combat_arena_seen: { Args: never; Returns: undefined }
       combat_create: {
         Args: {
           p_auto: boolean
@@ -6658,6 +7024,20 @@ export type Database = {
         }
         Returns: string
       }
+      combat_defense_ok: { Args: { p_user: string }; Returns: boolean }
+      combat_defense_save: {
+        Args: { p_card_instance_ids: string[]; p_tactics: Json; p_user: string }
+        Returns: Json
+      }
+      combat_give_up: { Args: { p_battle: string }; Returns: boolean }
+      combat_kit_unlocked: {
+        Args: { p_definition: string; p_user: string }
+        Returns: boolean
+      }
+      combat_objective_available: {
+        Args: { p_metric: string; p_user: string }
+        Returns: boolean
+      }
       combat_record: {
         Args: {
           p_actions: Json
@@ -6668,6 +7048,15 @@ export type Database = {
         }
         Returns: Json
       }
+      combat_unlock_counts: {
+        Args: { p_user: string }
+        Returns: {
+          definition_id: string
+          played: number
+          wins: number
+        }[]
+      }
+      combat_unlock_since: { Args: never; Returns: string }
       complete_achievement: {
         Args: {
           p_achievement: Database["public"]["Tables"]["achievements"]["Row"]
@@ -7130,6 +7519,9 @@ export type Database = {
           starter_copies: number
         }[]
       }
+      get_combat_arena: { Args: never; Returns: Json }
+      get_combat_arena_board: { Args: { p_season?: string }; Returns: Json }
+      get_combat_unlocks: { Args: never; Returns: Json }
       get_conquest_history: { Args: never; Returns: Json }
       get_conquest_status: { Args: never; Returns: Json }
       get_coop: { Args: never; Returns: Json }
@@ -7646,6 +8038,10 @@ export type Database = {
       next_reset_at: { Args: { p_at?: string }; Returns: string }
       notify_achievements: {
         Args: { p_ids: string[]; p_user: string }
+        Returns: undefined
+      }
+      notify_combat_kits_unlocked: {
+        Args: { p_user: string }
         Returns: undefined
       }
       notify_match: {
