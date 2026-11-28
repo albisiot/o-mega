@@ -748,8 +748,8 @@ export const balance = {
     /** Matches against the same player that earn event points within the window. */
     sameOpponentMatches: 3,
     sameOpponentWindowHours: 24,
-    /** Targets an event can have. */
-    maxTiers: 5,
+    /** Targets an event can have (5 until 28 November 2026). */
+    maxTiers: 15,
     /** An event that admits only some traits must allow at least this many characters (an Emergenza squad). */
     minAdmittedCharacters: 8,
     /** Players shown in an event's Classifica generale; the player's own place is added when lower. */

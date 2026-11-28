@@ -363,7 +363,7 @@ function EventForm({
   const shownTier = Math.min(tierIndex, form.tiers.length - 1);
   const reference = useAdminCardReference();
   const rarities = payloadRarities ?? reference?.rarities ?? [];
-  const rule: AdminCardFilter = { query: "", rarities: form.rarities, factions: form.factions, traits: form.traits, styles: [] };
+  const rule: AdminCardFilter = { query: "", sets: [], rarities: form.rarities, factions: form.factions, traits: form.traits, styles: [] };
   const ruleOn = activeAdminFilterCount(rule) > 0;
   // Same set and rule as the server's count: active cards that are not level cards.
   const admitted = filterAdminCards(withCardFacts(cards, reference?.facts ?? null), rule, catalog).length;
@@ -761,7 +761,8 @@ function EventForm({
         {step === "rewards" && (
           <fieldset disabled={locked} className="flex min-w-0 flex-col gap-2 disabled:opacity-50">
             <legend className="sr-only">Traguardi e premi</legend>
-            <div className="flex gap-1.5">
+            {/* Up to 15 targets: five a row, so they all stay on screen. */}
+            <div className="grid grid-cols-5 gap-1.5">
               {form.tiers.map((tier, index) => (
                 <button
                   key={index}
@@ -769,7 +770,7 @@ function EventForm({
                   onClick={() => setTierIndex(index)}
                   aria-label={`Traguardo ${index + 1}`}
                   aria-pressed={index === shownTier}
-                  className={`min-h-11 min-w-11 flex-1 px-1 font-display text-lg ${
+                  className={`min-h-11 min-w-0 px-1 font-display text-lg ${
                     index === shownTier ? "bg-comic-magenta text-black" : "bg-panel"
                   }`}
                 >
@@ -787,7 +788,7 @@ function EventForm({
                     setTierIndex(form.tiers.length);
                   }}
                   aria-label="Aggiungi un traguardo"
-                  className="min-h-11 min-w-11 border-2 border-dashed border-line px-2 font-display text-lg"
+                  className="min-h-11 min-w-0 border-2 border-dashed border-line px-2 font-display text-lg"
                 >
                   +
                 </button>
@@ -811,7 +812,8 @@ function EventForm({
               }
             />
             <p className="text-xs font-medium leading-4 text-muted">
-              Ogni traguardo chiede più punti del precedente. Il premio arriva da solo appena il giocatore lo raggiunge.
+              Da 1 a {balance.events.maxTiers} traguardi, ognuno con più punti del precedente. Il premio arriva da solo appena il
+              giocatore lo raggiunge.
             </p>
           </fieldset>
         )}

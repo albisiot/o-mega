@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { AdminCardFilterBar, useAdminCardReference } from "@/components/admin-card-filter";
+import { CardSetButton } from "@/components/card-set-admin";
 import { BackLink } from "@/components/comic-parts";
 import {
   activeAdminFilterCount,
@@ -9,10 +10,12 @@ import {
   filterAdminCards,
   withCardFacts,
   type AdminCardFilter,
+  type FilterSet,
 } from "@/lib/admin-card-filter";
 import { thumbArtUrl } from "@/lib/art";
 import { withBasePath } from "@/lib/base-path";
 import { sortCards, type CardOrder } from "@/lib/card-sort";
+import { forgetAdminCardReference } from "@/lib/catalog";
 import { describeServerError } from "@/lib/errors";
 import {
   fetchPackPool,
@@ -36,6 +39,9 @@ export function PackPoolAdmin({ initial }: { initial: PackPool }) {
   const [order, setOrder] = useState<CardOrder>("name");
   const reference = useAdminCardReference();
   const [error, setError] = useState<string | null>(null);
+  // The names after a rename here, before the public catalog is read again.
+  const [renamedSets, setRenamedSets] = useState<FilterSet[] | null>(null);
+  const sets = renamedSets ?? reference?.sets ?? [];
   // Only the answer to the latest change is shown: an older one would undo newer ticks.
   const latest = useRef(0);
 
@@ -90,6 +96,7 @@ export function PackPoolAdmin({ initial }: { initial: PackPool }) {
           matching={found.length}
           order={order}
           onOrder={setOrder}
+          sets={sets}
         />
         {searching && (
           <div className="grid shrink-0 grid-cols-2 gap-2">
@@ -119,8 +126,16 @@ export function PackPoolAdmin({ initial }: { initial: PackPool }) {
           <p className="text-xs font-medium leading-4 text-muted">
             Togli la spunta per tenere una carta fuori dai pacchetti; puoi sempre darla con un codice bonus. Le carte
             dei livelli non escono mai e non sono in elenco. Le varianti seguono la loro carta. Con la ricerca o i
-            filtri (rarità, fazione, tratti) i pulsanti valgono solo per le carte trovate.
+            filtri (espansione, rarità, fazione, tratti) i pulsanti valgono solo per le carte trovate: scegli
+            un&apos;espansione nei filtri per mettere o togliere in un colpo tutte le sue carte, dalla Delta alla Omega.
           </p>
+          <CardSetButton
+            className="shrink-0 self-start"
+            onRenamed={(next) => {
+              setRenamedSets(next.map(({ code, name, position }) => ({ code, name, position })));
+              forgetAdminCardReference();
+            }}
+          />
           {pool.rarities.map((rarity) => (
             <RaritySection
               key={rarity.code}

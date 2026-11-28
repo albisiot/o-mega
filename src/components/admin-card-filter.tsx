@@ -14,12 +14,14 @@ import {
   EMPTY_ADMIN_CARD_FILTER,
   FACTION_CODES,
   filterAdminCards,
+  removeFoundCards,
   toggleValue,
   variantStylesOf,
   withCardFacts,
   type AdminCardFilter,
   type FilterableCard,
   type FilterRarity,
+  type FilterSet,
   type FilterStyle,
 } from "@/lib/admin-card-filter";
 import { FACTION_LABELS, fetchAdminCardReference, type AdminCardReference } from "@/lib/catalog";
@@ -27,7 +29,7 @@ import { sortCards, type CardOrder } from "@/lib/card-sort";
 import type { TraitCategory } from "@/lib/traits";
 
 /**
- * Rarity, faction and traits of every card from the public catalog, for pickers whose admin
+ * Rarity, faction, traits and expansion of every card from the public catalog, for pickers whose admin
  * payload sends only names. Null until it arrives (or if it cannot): the pickers still work,
  * with the search alone.
  */
@@ -60,10 +62,12 @@ type FilterBarProps<T extends FilterableCard> = {
   searchLabel?: string;
   /** The variant styles to filter by, with their names; none: no style filter. */
   styles?: readonly FilterStyle[];
+  /** The expansions to filter by (useAdminCardReference), in their order; none: no expansion filter. */
+  sets?: readonly FilterSet[];
 };
 
 /**
- * Search on one line, with the sort and a «Filtri» button that opens rarity, faction, traits and
+ * Search on one line, with the sort and a «Filtri» button that opens expansion, rarity, faction, traits and
  * variant styles in a sheet; under it how many cards match and what is chosen. Fits the admin pages that never
  * scroll: two lines, whatever the filter.
  */
@@ -78,15 +82,18 @@ export function AdminCardFilterBar<T extends FilterableCard>({
   onOrder,
   searchLabel = "Cerca una carta",
   styles = [],
+  sets = [],
 }: FilterBarProps<T>) {
   const sheet = useRef<HTMLDialogElement>(null);
   const active = activeAdminFilterCount(filter);
   const byRarity = useMemo(() => countBy(cards, "rarity_code"), [cards]);
   const byFaction = useMemo(() => countBy(cards, "faction"), [cards]);
   const byStyle = useMemo(() => countByStyle(cards), [cards]);
+  const bySet = useMemo(() => countBy(cards, "set_code"), [cards]);
+  const shownSets = sets.filter((entry) => bySet.has(entry.code));
   const shownRarities = rarities.filter((rarity) => byRarity.has(rarity.code));
   const shownStyles = styles.filter((entry) => byStyle.has(entry.style));
-  const summary = describeAdminCardFilter(filter, rarities, catalog, styles);
+  const summary = describeAdminCardFilter(filter, rarities, catalog, styles, sets);
   const set = (change: Partial<AdminCardFilter>) => onChange({ ...filter, ...change });
 
   return (
@@ -119,7 +126,7 @@ export function AdminCardFilterBar<T extends FilterableCard>({
       <p className="flex min-w-0 items-baseline gap-2 text-xs font-semibold leading-4 text-muted" aria-live="polite">
         <span className="min-w-0 truncate">
           <span className="font-extrabold text-foreground">{matching === 1 ? "1 carta" : `${matching} carte`}</span>
-          {summary ? ` · ${summary}` : " · tutte le rarità, fazioni e tratti"}
+          {summary ? ` · ${summary}` : " · tutte le espansioni, rarità, fazioni e tratti"}
         </span>
         {(active > 0 || filter.query) && (
           <button type="button" onClick={() => onChange(EMPTY_ADMIN_CARD_FILTER)} className="shrink-0 font-bold underline">
@@ -129,6 +136,25 @@ export function AdminCardFilterBar<T extends FilterableCard>({
       </p>
 
       <Sheet sheetRef={sheet} title="Filtri carte">
+        {shownSets.length > 0 && (
+          <>
+            <h3 className="section-title">Espansione</h3>
+            <p className="-mt-1 text-xs font-medium text-muted">
+              Le carte create insieme, dalla Delta alla Omega. Scegline una o più per prenderle tutte in un colpo.
+            </p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Espansione">
+              {shownSets.map((entry) => (
+                <Chip
+                  key={entry.code}
+                  active={filter.sets.includes(entry.code)}
+                  onClick={() => set({ sets: toggleValue(filter.sets, entry.code) })}
+                >
+                  {entry.name} <span className="font-semibold opacity-75">{bySet.get(entry.code)}</span>
+                </Chip>
+              ))}
+            </div>
+          </>
+        )}
         <h3 className="section-title">Rarità</h3>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Rarità">
           {shownRarities.map((rarity) => (
@@ -182,8 +208,8 @@ export function AdminCardFilterBar<T extends FilterableCard>({
           <p className="text-sm font-medium text-muted">Rarità, fazioni e tratti non disponibili al momento: resta la ricerca.</p>
         )}
         <p className="text-xs font-medium text-muted">
-          Più scelte nello stesso gruppo: basta una. Tra gruppi diversi (rarità, fazione, ogni tipo di tratto, stile) servono
-          tutte.
+          Più scelte nello stesso gruppo: basta una. Tra gruppi diversi (espansione, rarità, fazione, ogni tipo di tratto,
+          stile) servono tutte.
         </p>
         <div className="sticky bottom-0 flex items-center gap-2 bg-background py-2">
           <button
@@ -244,12 +270,20 @@ export function AdminCardPicker({ cards, chosen, onChange, max, reference, fallb
   const pending = cards.find((card) => card.code === pendingCode) ?? null;
   const full = max !== undefined && chosen.length >= max;
   const fresh = found.filter((card) => !chosen.includes(card.code));
+  const foundCodes = new Set(found.map((card) => card.code));
+  const chosenFound = chosen.filter((entry) => foundCodes.has(entry.split(":")[0])).length;
 
   /** One card, even one already chosen (two copies are two rewards), while there is room. */
   function addOne(code: string) {
     if (full) return;
     onChange([...chosen, code]);
     setNotice(null);
+  }
+
+  function removeAll() {
+    const result = removeFoundCards(chosen, [...foundCodes]);
+    onChange(result.next);
+    setNotice(result.removed === 1 ? "Tolta 1 carta." : `Tolte ${result.removed} carte.`);
   }
 
   function addAll(codes: string[]) {
@@ -279,6 +313,7 @@ export function AdminCardPicker({ cards, chosen, onChange, max, reference, fallb
         onOrder={setOrder}
         searchLabel={`Cerca una carta da aggiungere: ${label}`}
         styles={styles}
+        sets={reference?.sets ?? []}
       />
       <select
         value=""
@@ -304,18 +339,29 @@ export function AdminCardPicker({ cards, chosen, onChange, max, reference, fallb
           </option>
         ))}
       </select>
-      <button
-        type="button"
-        onClick={() => addAll(fresh.map((card) => card.code))}
-        disabled={full || fresh.length === 0}
-        className="btn btn-ghost disabled:opacity-50"
-      >
-        {fresh.length === 0
-          ? "Tutte le trovate sono già scelte"
-          : fresh.length === found.length
-            ? `Aggiungi tutte le ${found.length} trovate`
-            : `Aggiungi le ${fresh.length} trovate non ancora scelte`}
-      </button>
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <button
+          type="button"
+          onClick={() => addAll(fresh.map((card) => card.code))}
+          disabled={full || fresh.length === 0}
+          className="btn btn-ghost min-w-0 disabled:opacity-50"
+        >
+          {fresh.length === 0
+            ? "Trovate già scelte"
+            : fresh.length === found.length
+              ? `Aggiungi tutte (${found.length})`
+              : `Aggiungi le altre ${fresh.length}`}
+        </button>
+        <button
+          type="button"
+          onClick={removeAll}
+          disabled={chosenFound === 0}
+          className="btn btn-ghost disabled:opacity-50"
+          aria-label={`Togli le carte trovate già scelte: ${label}`}
+        >
+          Togli le trovate
+        </button>
+      </div>
       {notice && <p className="text-xs font-bold text-comic-cyan">{notice}</p>}
       {pending && (
         <div className="flex flex-col gap-2 bg-black/40 p-3">

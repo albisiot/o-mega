@@ -409,6 +409,7 @@ export type Database = {
           powers_text: string | null
           rarity_code: string
           real_name: string | null
+          set_code: string | null
           stats: Json
           unlock_level: number | null
         }
@@ -427,6 +428,7 @@ export type Database = {
           powers_text?: string | null
           rarity_code: string
           real_name?: string | null
+          set_code?: string | null
           stats: Json
           unlock_level?: number | null
         }
@@ -445,6 +447,7 @@ export type Database = {
           powers_text?: string | null
           rarity_code?: string
           real_name?: string | null
+          set_code?: string | null
           stats?: Json
           unlock_level?: number | null
         }
@@ -468,6 +471,13 @@ export type Database = {
             columns: ["rarity_code"]
             isOneToOne: false
             referencedRelation: "rarity_definitions"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "card_definitions_set_code_fkey"
+            columns: ["set_code"]
+            isOneToOne: false
+            referencedRelation: "card_sets"
             referencedColumns: ["code"]
           },
         ]
@@ -598,6 +608,30 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      card_sets: {
+        Row: {
+          code: string
+          created_at: string
+          name: string
+          position: number
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          name: string
+          position: number
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          name?: string
+          position?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       card_variants: {
         Row: {
@@ -5911,6 +5945,7 @@ export type Database = {
       admin_bonus_codes_payload: { Args: never; Returns: Json }
       admin_boss_table_payload: { Args: never; Returns: Json }
       admin_bosses_payload: { Args: never; Returns: Json }
+      admin_card_sets_payload: { Args: never; Returns: Json }
       admin_challenges_payload: { Args: never; Returns: Json }
       admin_combat_kits: { Args: never; Returns: Json }
       admin_coop_payload: { Args: never; Returns: Json }
@@ -5952,6 +5987,7 @@ export type Database = {
       }
       admin_list_achievements: { Args: never; Returns: Json }
       admin_list_bonus_codes: { Args: never; Returns: Json }
+      admin_list_card_sets: { Args: never; Returns: Json }
       admin_list_challenges: { Args: never; Returns: Json }
       admin_list_daily_objectives: { Args: never; Returns: Json }
       admin_list_events: { Args: never; Returns: Json }
@@ -5962,6 +5998,10 @@ export type Database = {
       admin_preview_achievement: { Args: { p_draft: Json }; Returns: Json }
       admin_preview_challenge: {
         Args: { p_emergency_threats?: number; p_format: string; p_rules: Json }
+        Returns: Json
+      }
+      admin_rename_card_set: {
+        Args: { p_code: string; p_name: string }
         Returns: Json
       }
       admin_reorder_achievements: { Args: { p_ids: string[] }; Returns: Json }

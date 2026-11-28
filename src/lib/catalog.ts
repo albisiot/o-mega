@@ -90,10 +90,15 @@ export function fetchTraitIndex(): Promise<TraitIndex> {
   return pending;
 }
 
-/** Rarity, faction and traits of every card by code, with the rarities and the trait catalog, for the admin card pickers. */
+/**
+ * Rarity, faction, traits and expansion of every card by code, with the rarities, the expansions and the
+ * trait catalog, for the admin card pickers.
+ */
 export type AdminCardReference = {
-  facts: Map<string, { rarity_code: string; faction: string; traits: string[] }>;
+  facts: Map<string, { rarity_code: string; faction: string; traits: string[]; set_code: string | null }>;
   rarities: { code: string; name: string; rank: number; color: string }[];
+  /** The expansions (the batches the cards were created in), in their order. */
+  sets: { code: string; name: string; position: number }[];
   catalog: TraitIndex["catalog"];
 };
 
@@ -101,20 +106,38 @@ let adminReferencePromise: Promise<AdminCardReference> | null = null;
 
 async function loadAdminCardReference(): Promise<AdminCardReference> {
   const supabase = getSupabase();
-  const [cards, rarities, traits] = await Promise.all([
-    supabase.from("card_definitions").select("id, code, faction, rarity_code").order("code").range(0, 4999),
+  const [cards, rarities, sets, traits] = await Promise.all([
+    supabase.from("card_definitions").select("id, code, faction, rarity_code, set_code").order("code").range(0, 4999),
     supabase.from("rarity_definitions").select("code, name, rank, color").order("rank"),
+    supabase.from("card_sets").select("code, name, position").order("position"),
     fetchTraitIndex(),
   ]);
-  if (cards.error) throw cards.error;
   if (rarities.error) throw rarities.error;
+  // Before the expansions reach the database (20261128100000_card_sets.sql) the pickers keep the
+  // other filters: the cards are read again without their expansion.
+  const plain = cards.error
+    ? await supabase.from("card_definitions").select("id, code, faction, rarity_code").order("code").range(0, 4999)
+    : null;
+  if (plain?.error) throw plain.error;
+  const rows: { id: string; code: string; faction: string; rarity_code: string; set_code?: string | null }[] =
+    plain?.data ?? cards.data ?? [];
   const facts = new Map(
-    cards.data.map((card) => [
+    rows.map((card) => [
       card.code,
-      { rarity_code: card.rarity_code, faction: card.faction, traits: traits.byCard.get(card.id) ?? [] },
+      {
+        rarity_code: card.rarity_code,
+        faction: card.faction,
+        traits: traits.byCard.get(card.id) ?? [],
+        set_code: card.set_code ?? null,
+      },
     ]),
   );
-  return { facts, rarities: rarities.data, catalog: traits.catalog };
+  return { facts, rarities: rarities.data, sets: sets.error ? [] : sets.data, catalog: traits.catalog };
+}
+
+/** Forgets the admin reference, so the next picker reads it again (after an expansion is renamed). */
+export function forgetAdminCardReference(): void {
+  adminReferencePromise = null;
 }
 
 /** The public catalog the admin card pickers filter by; fetched once per session. */

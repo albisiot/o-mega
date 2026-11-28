@@ -509,6 +509,7 @@ function CardsStep({ data, draft, update }: StepProps) {
         order={order}
         onOrder={setOrder}
         styles={data.variant_styles}
+        sets={reference?.sets ?? []}
       />
       {draft.variantsOnly && (
         <p className="shrink-0 text-xs font-semibold leading-4 text-comic-yellow">

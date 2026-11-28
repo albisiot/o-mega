@@ -7,6 +7,7 @@
 //   /prova-evento/?s=lontano     completed, 140° of 300: the place fixed under the first 100
 //   /prova-evento/?s=bloccata    one target to go: the leaderboard is still closed
 //   /prova-evento/?s=finito      no event running: the final leaderboard of the last one
+//   /prova-evento/?s=quindici    fifteen targets (the most an event can have), seven reached
 
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -20,7 +21,7 @@ const NAMES = ["Fulmine_Rosso", "OmbraNera", "CapitanoVolt", "Lia_Stella", "Ferr
 
 const HOUR = 3_600_000;
 
-function board(now: number, players: number, myRank: number, completed: number, ended = false): EventLeaderboard {
+function board(now: number, players: number, myRank: number, completed: number, ended = false, tiers = 4): EventLeaderboard {
   const entry = (rank: number): EventLeaderboardEntry => {
     const done = rank <= completed;
     return {
@@ -29,7 +30,7 @@ function board(now: number, players: number, myRank: number, completed: number, 
       // Some players with a card drawing, some with the account picture (here: the initial).
       avatar_url: rank % 3 === 0 ? null : `/cards/P${String(((rank * 7) % 120) + 1).padStart(3, "0")}.webp`,
       points: done ? 2000 - rank * 5 : Math.max(10, 690 - (rank - completed) * 5),
-      steps: done ? 4 : Math.max(0, 3 - Math.floor((rank - completed) / 40)),
+      steps: done ? tiers : Math.max(0, tiers - 1 - Math.floor((rank - completed) / 40)),
       completed_at: done ? new Date(now - rank * HOUR).toISOString() : null,
       is_me: rank === myRank,
     };
@@ -41,7 +42,7 @@ function board(now: number, players: number, myRank: number, completed: number, 
     starts_at: new Date(now - 48 * HOUR).toISOString(),
     ends_at: new Date(now + (ended ? -2 : 72) * HOUR).toISOString(),
     ended,
-    tiers: 4,
+    tiers,
     players,
     completed,
     top: all.slice(0, 100),
@@ -53,8 +54,8 @@ function tier(index: number, points: number, reached: boolean): EventTier {
   return { tier: index, points, coins: 50 * index, packs: index === 4 ? 1 : 0, cards: [], reached, opening_ids: [], seen: true };
 }
 
-function gameEvent(now: number, myPoints: number): GameEvent {
-  const targets = [100, 250, 450, 700];
+function gameEvent(now: number, myPoints: number, count = 4): GameEvent {
+  const targets = count === 4 ? [100, 250, 450, 700] : Array.from({ length: count }, (_, index) => (index + 1) * 150);
   return {
     id: "prova",
     title: "Settimana degli Eroi",
@@ -97,6 +98,10 @@ function Scene() {
         <EventLeaderboardList board={last} />
       </EventShell>
     );
+  }
+  if (scene === "quindici") {
+    const shown = board(now, 140, 31, 9, false, 15);
+    return <EventDetails event={gameEvent(now, 1100, 15)} now={now} abilities={[]} fixedLeaderboard={{ status: "ready", board: shown }} />;
   }
   if (scene === "bloccata") {
     return <EventDetails event={gameEvent(now, 520)} now={now} abilities={[]} fixedLeaderboard={{ status: "locked" }} />;

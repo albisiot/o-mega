@@ -7,6 +7,7 @@ import {
   describeAdminCardFilter,
   EMPTY_ADMIN_CARD_FILTER,
   filterAdminCards,
+  removeFoundCards,
   toggleValue,
   withCardFacts,
   type AdminCardFilter,
@@ -120,7 +121,7 @@ describe("addAllCards", () => {
 });
 
 describe("withCardFacts", () => {
-  const facts = new Map<string, CardFacts>([["P001", { rarity_code: "delta", faction: "heroes", traits: ["myth"] }]]);
+  const facts = new Map<string, CardFacts>([["P001", { rarity_code: "delta", faction: "heroes", traits: ["myth"], set_code: "origini" }]]);
 
   it("fills what the payload left out and keeps what it has", () => {
     const [filled, kept, unknown] = withCardFacts(
@@ -131,7 +132,7 @@ describe("withCardFacts", () => {
       ],
       facts,
     );
-    expect(filled).toMatchObject({ rarity_code: "delta", faction: "heroes", traits: ["myth"] });
+    expect(filled).toMatchObject({ rarity_code: "delta", faction: "heroes", traits: ["myth"], set_code: "origini" });
     expect(kept.traits).toEqual(["last"]);
     expect(unknown).toEqual({ code: "P999", name: "Nuova" });
   });
@@ -169,5 +170,45 @@ describe("variant styles", () => {
         ["ink", 3],
       ]),
     );
+  });
+});
+
+describe("expansions", () => {
+  const batches = [
+    { code: "P001", name: "Aurora", rarity_code: "delta", set_code: "origini" },
+    { code: "P002", name: "Brama", rarity_code: "omega", set_code: "origini" },
+    { code: "P300", name: "Cenere", rarity_code: "delta", set_code: "segnati" },
+    { code: "P999", name: "Senza", rarity_code: "delta", set_code: null },
+  ];
+  const sets = [
+    { code: "segnati", name: "Segnati", position: 15 },
+    { code: "origini", name: "Origini", position: 1 },
+  ];
+
+  it("takes every card of the chosen expansions, from Delta to Omega", () => {
+    expect(codes(filterAdminCards(batches, filter({ sets: ["origini"] }), catalog))).toEqual(["P001", "P002"]);
+    expect(codes(filterAdminCards(batches, filter({ sets: ["origini", "segnati"] }), catalog))).toEqual(["P001", "P002", "P300"]);
+  });
+
+  it("combines with the other parts", () => {
+    expect(codes(filterAdminCards(batches, filter({ sets: ["origini"], rarities: ["delta"] }), catalog))).toEqual(["P001"]);
+  });
+
+  it("counts, names and counts as a filter part", () => {
+    expect(countBy(batches, "set_code")).toEqual(new Map([["origini", 2], ["segnati", 1]]));
+    expect(activeAdminFilterCount(filter({ sets: ["origini", "segnati"] }))).toBe(2);
+    expect(describeAdminCardFilter(filter({ sets: ["segnati", "origini"], rarities: ["delta"] }), rarities, catalog, [], sets)).toBe(
+      "Origini o Segnati · Delta",
+    );
+  });
+});
+
+describe("removeFoundCards", () => {
+  it("takes out the cards found, their variants too", () => {
+    expect(removeFoundCards(["P001", "P002:neon", "P003", "P001"], ["P001", "P002"])).toEqual({ next: ["P003"], removed: 3 });
+  });
+
+  it("keeps the list when nothing chosen was found", () => {
+    expect(removeFoundCards(["P003"], ["P001"])).toEqual({ next: ["P003"], removed: 0 });
   });
 });
