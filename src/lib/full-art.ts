@@ -419,6 +419,7 @@ export const FULL_ART: ReadonlySet<string> = new Set([
   "variants/P056-flame.webp",
   "variants/P056-retro.webp",
   "variants/P057-gold.webp",
+  "variants/P057-prima-loro.webp",
   "variants/P058-epic.webp",
   "variants/P058-graphite.webp",
   "variants/P059-prism.webp",

@@ -20,7 +20,8 @@ begin
   assert (select count(*) from public.card_variants where style = 'epic') = 12, 'epic series should have 12 variants';
   assert (
     select jsonb_object_agg(style, n) from (
-      select style, count(*) as n from public.card_variants where style not in ('neon', 'epic') group by style
+      -- The drawings made for a Cronaca (is_active = false) are counted below, not here.
+      select style, count(*) as n from public.card_variants where style not in ('neon', 'epic') and is_active group by style
     ) s
   ) = '{"cinema": 11, "pastel": 12, "gold": 11, "classic": 11, "retro": 11, "oil": 11, "cartoon": 11, "poster": 11, "inferno": 11, "graphite": 11, "marble": 11, "gothic": 12, "tarot": 13, "ink": 12, "fantasy": 11, "prism": 11, "comet": 11, "regal": 11, "render": 12, "phoenix": 11, "manga": 11, "stained": 12, "crimson": 11, "wraith": 12, "flame": 12, "shadow": 11, "etching": 12, "circuit": 11, "watercolor": 11, "tempera": 11, "zombie": 11, "portrait": 11, "iris": 6, "cyber": 6, "geometric": 6, "pulp": 6, "realism": 6, "ornate": 6, "nineties": 6, "anime": 6}'::jsonb,
     'every series has its expected number of variants (the eight styles of 20 November 2026 with the Marches, P262-P291, and the Segnati, P292-P351)';
