@@ -104,6 +104,18 @@ Prime simulazioni, 30 novembre 2026 (seme 1, bot golosi, regole delle Minacce sp
 - **Effetti fuori misura** dentro la propria rarità (vincono più del 60% o meno del 40%): Gamma P169, P165, P206, P198 in alto, P273, P246, P037 in basso; Beta P090 in alto, P177, P226 in basso. Gli effetti di sola informazione risultano deboli perché i bot non li usano.
 - **Carte che i bot giocano poco** (meno di una partita su tre in cui sono nel mazzo): soprattutto quelle da 5-6 di Costo e quelle che reagiscono a fatti rari. Da guardare insieme alla curva.
 
+**Conferma della correzione, 30 novembre 2026** (Costo −1 a Beta, Alfa, Omega e Presenza +1/+1/+2/+2 a Gamma/Beta/Alfa/Omega; mazzi misti da 3.000 partite, due semi):
+
+| Prova | Delta | Gamma | Beta | Alfa | Omega |
+|---|---|---|---|---|---|
+| Proposta approvata (seme 2) | 51,8% | 50,1% | 48,6% | 47,6% | 49,0% |
+| Correzione, seme 1 | 47,9% | 48,2% | 51,7% | 53,9% | 56,2% |
+| Correzione, seme 2 | 47,9% | 48,3% | 51,3% | 53,9% | 56,7% |
+
+- **Nei mazzi misti la correzione funziona** e regge su due semi: le carte vincono in ordine di rarità, da 48% a 56-57%.
+- **Gli scontri «tutto di una rarità» restano storti** (800 partite): Gamma/Delta 80,5%, Beta/Gamma 84,5%, Alfa/Beta 45,4%, Omega/Alfa 47,4%. Un mazzo di sole Beta batte uno di sole Alfa: dipende dalla curva dei Costi (le Alfa costano ancora 2-5). Da tenere d'occhio se i giocatori costruiscono mazzi di una sola rarità.
+- **Dentro la propria rarità** (800 partite) le carte stanno quasi tutte fra il 40% e il 62%. Fuori: le Delta da 1 di Costo (33-40%) contro quelle da 3 (60-67%), cioè le Delta da 1 hanno poca Presenza; Gamma P118 (38%); Omega P231 (60%) e Alfa P288 (61%) un po' forti.
+
 **Limiti:** i bot sono golosi (non prevedono l'avversario), le scelte dentro gli effetti sono automatiche e le regole delle Minacce (modificatori) non agiscono ancora; 400 partite danno circa ±2-3 punti di errore.
 
 ## Fasi
