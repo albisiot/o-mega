@@ -1,0 +1,114 @@
+# Modalità a zone (tre quartieri) — progetto
+
+*Nome provvisorio. In progettazione (fase 0): non è ancora giocabile. Solo motore, dati di prova e simulatore; database, Edge Function e schermate arrivano nella fase 1.*
+
+## Da dove viene
+
+Il 28 novembre 2026 l'utente ha chiesto una modalità «nello stile» dei giochi di carte a zone con energia che cresce, rivelazione simultanea ed effetti all'arrivo o continui, e ha portato un foglio Excel di riferimento (`Marvel_Snap_Carte_Effetti_Draft_2026-11-26 (1).xlsx`, nei Download: **non** va copiato né committato). Dal foglio si prendono solo il **genere** e le **categorie di meccaniche** (quando scatta un effetto, cosa fa); nomi, testi, carte e grafica sono tutti di O-MEGA.
+
+## Decisioni dell'utente (28-30 novembre 2026)
+
+| Decisione | Scelta |
+|---|---|
+| Rarità | **Più rara più forte**, come la partita classica (§4.3), non alla pari come lo Scontro |
+| Costo e valore | **Scritti carta per carta, ritoccati dall'admin**, senza formula nel gioco. La prima proposta l'ha scritta Claude |
+| Effetti | **Effetti nuovi, solo per questa modalità**, nello stile del foglio di riferimento; **non** i Poteri della partita classica. Uno per personaggio, come i kit dello Scontro |
+| Nomi | **Presenza** (il valore della carta in un quartiere) e **Carica** (la risorsa di ogni turno), per non confonderli con le abilità Forza ed Energia |
+| Regole base | Mazzo di **12** personaggi diversi, **6** turni, **4** posti per lato in ogni quartiere |
+| Posta in gioco | **Nessuna** per ora: niente carte, Fama o monete in palio. Si può aggiungere dopo |
+
+**Valori assunti da Claude, da confermare:** le Delta non hanno effetto (in cambio hanno più Presenza); nessun effetto identico due volte nella stessa fazione (come per i Poteri); ogni effetto richiama la storia o il Potere del personaggio.
+
+## Le regole
+
+- **Quartieri:** tre quartieri di Nuova Megara, ognuno con una Minaccia pescata come nell'Allarme Triplo. La Minaccia del primo quartiere si scopre al turno 1, quella del secondo al turno 2, quella del terzo al turno 3.
+- **Affinità:** in un quartiere con la Minaccia scoperta, una carta prende +1 Presenza per ogni abilità richiesta in cui ha 8 o più, al massimo +3. È l'identità di O-MEGA: il personaggio giusto nel posto giusto.
+- **Mano e mazzo:** 12 personaggi diversi, mescolati dal server. Si parte con 3 carte in mano; all'inizio di ogni turno se ne pesca una (mano al massimo 7).
+- **Turni e Carica:** 6 turni. Ogni turno dà tanta Carica quanto il suo numero (1, 2, … 6), più gli effetti; la Carica non spesa si perde.
+- **Giocate:** in segreto e insieme, come nella partita classica. Ogni carta va in un quartiere dove il proprio lato ha un posto libero (4 per lato). Si scopre prima il lato che sta vincendo più quartieri (a parità, a caso); dentro un lato, le carte si scoprono nell'ordine in cui sono state giocate. Una carta che al momento di scoprirsi non trova più posto (o non può più entrare) torna in mano e la Carica è persa.
+- **Effetti:** quattro momenti — **All'arrivo** (una volta, quando la carta si scopre), **Sempre** (finché la carta è in gioco), **Quando…** (reazione a un fatto), **A fine turno**.
+- **Fine:** dopo il turno 6 vince chi ha più Presenza in **2 quartieri su 3**. Un quartiere pari non è di nessuno; se così nessuno arriva a 2, vince chi ha più Presenza in tutto; poi è pareggio.
+- **Pedine:** Agenti, Schegge, Armature e simili sono creati dagli effetti ed esistono solo nella partita: non sono carte della collezione.
+
+## Costo e Presenza
+
+Fasce di Costo per rarità e Presenza di partenza (la tabella usata per scrivere la proposta; nel gioco ogni carta ha i suoi due numeri scritti):
+
+| Rarità | Costo | Presenza per Costo |
+|---|---|---|
+| Delta (senza effetto) | 1-3 | 1→3, 2→4, 3→6 |
+| Gamma | 1-4 | 1→2, 2→3, 3→5, 4→6 |
+| Beta | 2-5 | 2→3, 3→5, 4→6, 5→8 |
+| Alfa | 3-6 | 3→5, 4→7, 5→8, 6→10 |
+| Omega | 4-6 | 4→7, 5→9, 6→11 |
+
+Dentro la fascia costano di più i personaggi più fisici (somma di Forza, Velocità e Resistenza); un effetto da inizio partita toglie 1 al Costo, uno da fine partita lo aggiunge. Gli effetti forti tolgono da 1 a 3 punti di Presenza (Alfa e Omega), le Beta al massimo 2, le Gamma niente.
+
+Costi nel catalogo: 70 carte da 1, 76 da 2, 89 da 3, 60 da 4, 40 da 5, 16 da 6.
+
+## Effetti
+
+238 effetti, uno per ogni Gamma, Beta, Alfa e Omega. Dati e testi: `packages/game-engine/src/zones-cards.ts` (Costo, Presenza, momento, tipo, testo); comportamento: `zones-effects-*.ts`, una funzione per carta, chiave = codice della carta.
+
+| Tipo | Carte | Tipo | Carte |
+|---|---|---|---|
+| Rinforzo | 79 | Regola di quartiere | 11 |
+| Indebolire | 26 | Silenzio | 9 |
+| Spostare | 21 | Aiuti (pedine) | 8 |
+| Mondo O-MEGA | 20 | Mano | 7 |
+| Informazione | 19 | Energia/Carica, Ritorno, Eliminare, Copia | 6 ciascuno |
+| Protezione | 14 | | |
+
+**Termini dei testi:**
+- **Famiglia di una carta:** la famiglia (Corpo, Mente, Potere, Mestiere) con la somma più alta delle sue tre abilità; a parità, la prima in quest'ordine.
+- **Eliminare:** la carta lascia il tabellone e va tra le eliminate del suo lato.
+- **Spostare:** in un altro quartiere dove quel lato ha un posto libero; se non c'è, non succede niente.
+- **Più forte / più debole:** con più / meno Presenza in quel momento; a parità, la prima giocata.
+- **«Se stai vincendo»:** guardando la Presenza senza gli effetti «Sempre» (così due effetti «Sempre» non si inseguono).
+
+**Fase 0:** le scelte dentro gli effetti («scegli una carta») le fa il motore con una regola fissa (di solito la più utile a chi gioca); gli effetti di sola informazione (guardare carte) nel simulatore non cambiano niente: valgono solo per le persone.
+
+## Simulatore
+
+```
+npx supabase db query --linked -f scripts/emergency-catalog.sql > emergency-raw.json
+node scripts/simulate-zones.mts emergency-raw.json [--matches 400] [--seed 1] [--report rarity,cards,mixed,repeat]
+  [--bonus gamma=1,beta=2] [--cost beta=-1]
+```
+
+- **rarity:** mazzi di 12 carte della stessa rarità contro mazzi della rarità sotto (atteso: vince la più rara, come nella partita classica).
+- **cards:** mazzi a caso della stessa rarità; per ogni carta le vittorie quando è nel mazzo, contro la media della sua rarità. Segnala le carte troppo forti o troppo deboli.
+- **mixed:** mazzi a caso dal catalogo intero; per ogni rarità quanto vincono le sue carte (la prova realistica di «più rara più forte»).
+- **repeat:** la stessa partita due volte con lo stesso seme dà lo stesso risultato.
+
+I bot giocano in modo goloso: provano ogni carta in ogni quartiere, tengono la mossa che migliora di più il tabellone, e ripetono finché c'è Carica.
+
+## Risultati
+
+Prime simulazioni, 30 novembre 2026 (seme 1, bot golosi, regole delle Minacce spente; `--matches 400`, i mazzi misti 1000):
+
+| Prova | Gamma/Delta | Beta/Gamma | Alfa/Beta | Omega/Alfa | Mazzi misti: vittorie delle carte Delta → Omega |
+|---|---|---|---|---|---|
+| Proposta approvata | 40,8% | 24,5% | 42,0% | 53,3% | 52,5 · 50,1 · 47,7 · 47,1 · 49,5 |
+| Presenza +1/+2/+3/+4 | 82,5% | 35,5% | 54,3% | 58,8% | 50,0 · 50,4 · 48,6 · 50,3 · 52,0 |
+| Presenza +2/+4/+6/+8 | 95,0% | 48,0% | 62,8% | 60,5% | 47,5 · 50,4 · 51,9 · 49,8 · 54,8 |
+| Costo −1 a Beta, Alfa, Omega | 40,8% | 88,3% | 31,5% | 52,0% | 49,4 · 47,0 · 51,4 · 54,9 · 53,3 |
+| Costo −1 a Beta, Alfa, Omega e Presenza +1/+1/+2/+2 | 82,5% | 85,8% | 42,3% | 46,8% | 47,7 · 48,4 · 51,2 · 54,8 · 55,8 |
+
+(Le colonne «X/Y»: quanto vince un mazzo tutto di X contro uno tutto di Y. Le Presenze in più sono per Gamma/Beta/Alfa/Omega.)
+
+**Cosa dicono:**
+- **Con la proposta approvata le carte rare non sono più forti.** Il motivo è il Costo: le fasce salgono con la rarità (Omega 4-6), quindi un mazzo raro gioca poco nei primi turni e la Presenza per punto di Carica scende (Delta 2 per punto, Omega 1,8).
+- **Gli scontri «tutto di una rarità» dipendono soprattutto dalla curva dei Costi**: cambiano da 25% a 88% spostando un solo punto di Costo. La misura più vicina al gioco vero sono i **mazzi misti**.
+- **La prova migliore finora** è l'ultima: Beta, Alfa e Omega costano 1 in meno e prendono un po' di Presenza. Nei mazzi misti le carte vincono in ordine di rarità (47,7% → 55,8%). È da confermare con più partite e da far decidere all'utente, perché cambia lo schema approvato.
+- **Effetti fuori misura** dentro la propria rarità (vincono più del 60% o meno del 40%): Gamma P169, P165, P206, P198 in alto, P273, P246, P037 in basso; Beta P090 in alto, P177, P226 in basso. Gli effetti di sola informazione risultano deboli perché i bot non li usano.
+- **Carte che i bot giocano poco** (meno di una partita su tre in cui sono nel mazzo): soprattutto quelle da 5-6 di Costo e quelle che reagiscono a fatti rari. Da guardare insieme alla curva.
+
+**Limiti:** i bot sono golosi (non prevedono l'avversario), le scelte dentro gli effetti sono automatiche e le regole delle Minacce (modificatori) non agiscono ancora; 400 partite danno circa ±2-3 punti di errore.
+
+## Fasi
+
+0. **Decisioni e simulatore** (questo file).
+1. MVP contro il bot: database (`zone_cost`, `zone_presence` sulle carte, modificabili nell'EDITOR), Edge Function, schermata a 3 colonne su iPhone, modalità spenta («Prossimamente») in `mode_availability`.
+2. Bot a quattro livelli, tavole a fumetto e mappa, amichevole online.
+3. Classificata, obiettivi, eventi; eventuale posta.

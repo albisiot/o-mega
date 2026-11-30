@@ -337,6 +337,24 @@ export const balance = {
   },
 
   /**
+   * Modalità a zone (docs/ZONES.md), phase 0: three districts, a deck of twelve, six turns with
+   * as much Carica as the turn number, four places per side in each district. Tuned with
+   * scripts/simulate-zones.mts; not playable yet.
+   */
+  zones: {
+    turns: 6,
+    zones: 3,
+    slots: 4,
+    deckSize: 12,
+    startingHand: 3,
+    handLimit: 7,
+    /** +perAbility Presenza for every ability of the district's threat at `min` or more, at most `max`. */
+    affinity: { min: 8, perAbility: 1, max: 3 },
+    /** Time to choose a turn's plays (phase 1). */
+    turnTimerSeconds: 25,
+  },
+
+  /**
    * Operazioni (SPEC §5.17): 2 to 4 players together against a rival Reggente and a Boss.
    * Every city round one threat more than the players; a threat nobody stops raises the
    * Panic. Tuned with scripts/simulate-coop.mts.
