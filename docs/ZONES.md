@@ -32,19 +32,19 @@ Il 28 novembre 2026 l'utente ha chiesto una modalità «nello stile» dei giochi
 
 ## Costo e Presenza
 
-Fasce di Costo per rarità e Presenza di partenza (la tabella usata per scrivere la proposta; nel gioco ogni carta ha i suoi due numeri scritti):
+Fasce di Costo per rarità e Presenza di partenza, **dopo la correzione del 30 novembre 2026** approvata dall'utente (Beta, Alfa e Omega 1 di Costo in meno; Presenza +1 a Gamma e Beta, +2 ad Alfa e Omega: vedi Risultati). Nel gioco ogni carta ha i suoi due numeri scritti; la tabella è solo il punto di partenza:
 
 | Rarità | Costo | Presenza per Costo |
 |---|---|---|
 | Delta (senza effetto) | 1-3 | 1→3, 2→4, 3→6 |
-| Gamma | 1-4 | 1→2, 2→3, 3→5, 4→6 |
-| Beta | 2-5 | 2→3, 3→5, 4→6, 5→8 |
-| Alfa | 3-6 | 3→5, 4→7, 5→8, 6→10 |
-| Omega | 4-6 | 4→7, 5→9, 6→11 |
+| Gamma | 1-4 | 1→3, 2→4, 3→6, 4→7 |
+| Beta | 1-4 | 1→4, 2→6, 3→7, 4→9 |
+| Alfa | 2-5 | 2→7, 3→9, 4→10, 5→12 |
+| Omega | 3-5 | 3→9, 4→11, 5→13 |
 
 Dentro la fascia costano di più i personaggi più fisici (somma di Forza, Velocità e Resistenza); un effetto da inizio partita toglie 1 al Costo, uno da fine partita lo aggiunge. Gli effetti forti tolgono da 1 a 3 punti di Presenza (Alfa e Omega), le Beta al massimo 2, le Gamma niente.
 
-Costi nel catalogo: 70 carte da 1, 76 da 2, 89 da 3, 60 da 4, 40 da 5, 16 da 6.
+Costi nel catalogo: 89 carte da 1, 83 da 2, 97 da 3, 66 da 4, 16 da 5; nessuna da 6 (la proposta prima della correzione: 70, 76, 89, 60, 40, 16).
 
 ## Effetti
 
@@ -85,7 +85,7 @@ I bot giocano in modo goloso: provano ogni carta in ogni quartiere, tengono la m
 
 ## Risultati
 
-Prime simulazioni, 30 novembre 2026 (seme 1, bot golosi, regole delle Minacce spente; `--matches 400`, i mazzi misti 1000):
+Prime simulazioni, 30 novembre 2026, con i numeri prima della correzione (seme 1, bot golosi, regole delle Minacce spente; `--matches 400`, i mazzi misti 1000):
 
 | Prova | Gamma/Delta | Beta/Gamma | Alfa/Beta | Omega/Alfa | Mazzi misti: vittorie delle carte Delta → Omega |
 |---|---|---|---|---|---|
