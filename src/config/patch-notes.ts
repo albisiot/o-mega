@@ -1,6 +1,12 @@
 // Player-facing changelog shown in the profile, newest first. Add new entries at the top.
 export const PATCH_NOTES = [
   {
+    date: "3 dicembre 2026",
+    changes: [
+      "Da quando Re Tifeo si è girato nel sonno, il calore che sale sotto Nuova Megara segna gente nuova: sono arrivate sessanta Nuove leve. Il Convitto, la scuola delle Lanterne nella vecchia certosa; il Nucleo della Protezione Civile, che entra nei crolli e ferma le colate; la Fucina della Lete, che fabbrica Segni con protesi e cavie; i Guitti, una compagnia di teatro i cui trucchi sono diventati veri; i Ruocco, demolitori delle Fosse che non vogliono lo sgombero; l'Agenzia del Banco, che assicura contro i danni da Segno; e i Notturni, il fuoco fatuo, il lupo mannaro, il malocchio e la sonnambula. Ognuno è disegnato mentre combatte o usa il suo potere, in una posa tutta sua, e ha la sua variante. Hanno già il loro kit per lo Scontro a squadre e il loro diorama in 3D. Come i Segnati, per ora non escono dai pacchetti: arriveranno più avanti, e fino ad allora non li trovi nell'album, nello starter set, nelle varianti a caso né nelle squadre dei bot.",
+    ],
+  },
+  {
     date: "28 novembre 2026",
     changes: [
       "Dal 1° dicembre arriva la Cronaca del mese: ogni mese un personaggio. Il primo del mese ricevi la sua carta, e ogni volta che la giochi fai punti: un traguardo per ogni giorno del mese, e ogni due traguardi si svela un pezzo della sua storia. La pista gratis è per tutti; con 1000 monete sblocchi anche la premium, con le carte dei personaggi della storia e, all'ultimo traguardo, una variante disegnata apposta. Si comincia con Holdout: la trovi nella home, accanto agli Obiettivi.",
