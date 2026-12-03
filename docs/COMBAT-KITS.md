@@ -2081,3 +2081,369 @@ Nomi e testi delle mosse sono provvisori, come quelli delle carte.
 - **Luce nera** — Un nemico, a distanza: danni ×1, vulnerabilità 2 turni (probabile) · ricarica 3 turni.
 - **Dove ti sembro debole** — Un nemico, anche dietro le linee: danni ×2,1.
 - *Valori rovesciati* (passiva) — sotto il 50% di Vita: potenziamento 2 turni a sé, accelerazione 1 turno a sé.
+
+## Gruppo 15 · le prime 20 Nuove leve, da Radice a Treccia (approvato il 3 dicembre 2026)
+
+### Radice (P352, Eroe) · vince il 47,4% (con il kit generico 52,7%)
+- **Rovo** — Un nemico, a distanza: danni ×1,2.
+- **Radici nel selciato** — Un nemico, a distanza: danni ×0,9, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Il chiostro l'ho piantato io** — Tutti i nemici: danni ×0,85 a tutti, vulnerabilità 1 turno a tutti (probabile).
+- *Corre poco* (passiva) — a inizio scontro: fortificazione 2 turni a sé; sempre: velocità -6%.
+
+### Fionda (P353, Eroe) · vince il 52,3% (con il kit generico 49,9%)
+- **Sasso** — Un nemico, a distanza: danni ×1,2.
+- **Dritto in fronte** — Un nemico, anche dietro le linee: danni ×1,1, vulnerabilità 2 turni (probabile) · ricarica 3 turni.
+- **Tre colpi in fila** — Un nemico, anche dietro le linee: danni ×2,15.
+- *Mira da cornicione* (passiva) — sempre: precisione +4, critico +9.
+
+### Impasto (P354, Eroe) · vince il 47,6% (con il kit generico 56,3%)
+- **Mani di pasta** — Un nemico, corpo a corpo: danni ×1,25.
+- **Lo prendo al volo** — Sé: scudo ×0,55, provocazione 2 turni · ricarica 3 turni.
+- **Infornata** — Un nemico e i vicini: danni ×1,6, danni ×0,5 agli adiacenti, indebolimento 1 turno (probabile).
+- *Lievita* (passiva) — quando è colpito: scudo ×0,06 a sé (max 3 volte).
+
+### Botto (P355, Eroe) · vince il 47,3% (con il kit generico 49,7%)
+- **Petardo** — Un nemico, a distanza: danni ×1,2.
+- **Bengala** — Un nemico e i vicini: danni ×0,9, bruciatura 1 turno (probabile), danni ×0,4 agli adiacenti · ricarica 3 turni.
+- **Fuochi di Piedigrotta** — Tutti i nemici: danni ×1 a tutti, bruciatura 1 turno a tutti (probabile).
+- *Scappa ridendo* (passiva) — sotto il 40% di Vita: accelerazione 2 turni a sé.
+
+### Diapason (P356, Eroe) · vince il 48,2% (con il kit generico 48,0%)
+- **La nota** — Un nemico, a distanza: danni ×1,15.
+- **Eco nel crollo** — Un nemico, a distanza: danni ×0,95, vulnerabilità 2 turni (probabile) · ricarica 3 turni.
+- **Tutti in ascolto** — Tutti i nemici: danni ×0,85 a tutti, vulnerabilità 1 turno a tutti (probabile).
+- *Orecchio assoluto* (passiva) — sempre: precisione +6, probabilità effetti +8.
+
+### Idrante (P357, Eroe) · vince il 47,3% (con il kit generico 49,9%)
+- **Getto** — Un nemico, a distanza: danni ×1,15.
+- **Muro d'acqua** — Tutta la squadra: scudo ×0,3 a tutti · ricarica 3 turni.
+- **Bocca da incendio** — Un nemico e i vicini: danni ×1,5, indebolimento 1 turno (probabile), danni ×0,55 agli adiacenti.
+- *Spegne tutto* (passiva) — quando cade un compagno: scudo ×0,25 ai compagni (una volta).
+
+### Calce (P358, Eroe) · vince il 48,4% (con il kit generico 55,8%)
+- **Malta** — Un nemico, corpo a corpo: danni ×1,1.
+- **Fa presa** — Sé: fortificazione 2 turni, provocazione 2 turni · ricarica 3 turni.
+- **La banchina regge** — Tutta la squadra: scudo ×0,35 a tutti, fortificazione 1 turno a tutti.
+- *Lento ma fermo* (passiva) — quando è colpito: fortificazione 2 turni a sé (max 2 volte); sempre: velocità -5%.
+
+### Pinza (P359, Cattivo) · vince il 47,8% (con il kit generico 51,5%)
+- **Quattro braccia** — Un nemico, corpo a corpo: danni ×1,35.
+- **Strappa la grata** — Un nemico, corpo a corpo: danni ×1,15, vulnerabilità 2 turni (probabile) · ricarica 3 turni.
+- **Lancia l'auto** — Un nemico e i vicini: danni ×1,8, danni ×0,5 agli adiacenti.
+- *Presa idraulica* (passiva) — quando colpisce: indebolimento 1 turno all'avversario (probabile) (max 2 volte).
+
+### Mirino (P360, Cattivo) · vince il 55,3% (con il kit generico 48,0%)
+- **Raggio dalla lente** — Un nemico, a distanza: danni ×1,2.
+- **Di sponda** — Un nemico, anche dietro le linee: danni ×1,1, vulnerabilità 1 turno (probabile) · ricarica 3 turni.
+- **Taglia il lampione** — Un nemico e i vicini: danni ×1,55, danni ×0,55 agli adiacenti.
+- *Non sbaglia un colpo* (passiva) — sempre: precisione +3, critico +10.
+
+### Miasma (P361, Cattivo) · vince il 47,7% (con il kit generico 43,3%)
+- **Sbuffo** — Un nemico, a distanza: danni ×1,2.
+- **Nube viola** — Un nemico e i vicini: danni ×0,9, indebolimento 1 turno (probabile), danni ×0,45 agli adiacenti, indebolimento 1 turno agli adiacenti (probabile) · ricarica 3 turni.
+- **Oltre la transenna** — Tutti i nemici: danni ×0,9 a tutti, stordimento 1 turno a tutti (probabile).
+- *Respira il suo fumo* (passiva) — sotto il 30% di Vita: cura ×0,35 a sé.
+
+### Pupazzo (P362, Cattivo) · vince il 49,7% (con il kit generico 50,8%)
+- **Il pupazzo morde** — Un nemico, anche dietro le linee: danni ×1,2.
+- **Parla lui** — Un nemico, a distanza: danni ×0,85, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Il pupazzo fa da solo** — Un nemico, anche dietro le linee: danni ×2,1.
+- *Due voci* (passiva) — quando colpisce: danni ×0,15 all'avversario (max 2 volte).
+
+### Fondale (P363, Cattivo) · vince il 52,7% (con il kit generico 41,0%)
+- **Pennellata** — Un nemico, a distanza: danni ×1,15.
+- **Porta dipinta** — Sé: scudo ×0,45, accelerazione 2 turni · ricarica 3 turni.
+- **Il tram dipinto** — Un nemico e i vicini: danni ×1,6, stordimento 1 turno (probabile), danni ×0,5 agli adiacenti.
+- *Fragile come la tela* (passiva) — sempre: danni +10%, critico +4.
+
+### Sagoma (P364, Cattivo) · vince il 51,8% (con il kit generico 51,0%)
+- **Ombra di falco** — Un nemico, anche dietro le linee: danni ×1,35.
+- **Mani contro il faro** — Un nemico, anche dietro le linee: danni ×1,15, indebolimento 2 turni (probabile) · ricarica 3 turni.
+- **Lo stormo d'ombra** — Tutti i nemici: danni ×1,1 a tutti, vulnerabilità 1 turno a tutti (probabile).
+- *Dove c'è luce* (passiva) — a inizio scontro: vulnerabilità 1 turno ai nemici (probabile).
+
+### Polvere (P365, Neutrale) · vince il 51,5% (con il kit generico 51,0%)
+- **Pugno di polvere** — Un nemico, anche dietro le linee: danni ×1,2.
+- **Si sfalda** — Sé: scudo ×0,5, accelerazione 1 turno · ricarica 3 turni.
+- **Nube di cantiere** — Tutti i nemici: danni ×0,85 a tutti, indebolimento 1 turno a tutti (probabile).
+- *Non la prendi* (passiva) — quando è colpito: accelerazione 2 turni a sé (una volta).
+
+### Scheggia (P366, Neutrale) · vince il 51,1% (con il kit generico 47,7%)
+- **Schegge** — Un nemico, a distanza: danni ×1,15.
+- **Anello di vetro** — Un nemico e i vicini: danni ×0,9, danni ×0,45 agli adiacenti · ricarica 3 turni.
+- **Raffica** — Tutti i nemici: danni ×1 a tutti.
+- *Gira sempre* (passiva) — sempre: danni +6%, velocità +6%.
+
+### Timbro (P367, Neutrale) · vince il 47,9% (con il kit generico 43,2%)
+- **Protocollo** — Un nemico, a distanza: danni ×1,2.
+- **Timbrato** — Un nemico, a distanza: danni ×0,95, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Pratica respinta** — Tutti i nemici: danni ×0,9 a tutti, indebolimento 2 turni a tutti (probabile).
+- *In triplice copia* (passiva) — a inizio scontro: scudo ×0,2 a sé, fortificazione 1 turno a sé.
+
+### Arnia (P368, Neutrale) · vince il 48,5% (con il kit generico 45,8%)
+- **Sciame** — Un nemico, a distanza: danni ×1,2.
+- **Pungiglioni** — Un nemico, a distanza: danni ×0,9, bruciatura 2 turni (probabile) · ricarica 3 turni.
+- **Il pugno dello sciame** — Un nemico e i vicini: danni ×1,65, danni ×0,6 agli adiacenti.
+- *L'alveare* (passiva) — quando colpisce: bruciatura 1 turno all'avversario (probabile) (max 3 volte).
+
+### Fatuo (P369, Neutrale) · vince il 48,5% (con il kit generico 47,6%)
+- **Fuoco fatuo** — Un nemico, anche dietro le linee: danni ×1,15.
+- **Ti porta fuori strada** — Un nemico, anche dietro le linee: danni ×0,9, indebolimento 2 turni (probabile) · ricarica 3 turni.
+- **Tra le tombe** — Un nemico, anche dietro le linee: danni ×2,1.
+- *Non si fa toccare* (passiva) — sempre: critico +3, velocità +10%.
+
+### Campana (P370, Neutrale) · vince il 49,8% (con il kit generico 47,9%)
+- **Rintocco** — Un nemico, a distanza: danni ×1,15.
+- **Campana a martello** — Un nemico, a distanza: danni ×0,9, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Il fulmine sul campanile** — Tutti i nemici: danni ×0,95 a tutti, vulnerabilità 1 turno a tutti (probabile).
+- *Suona l'allarme* (passiva) — a inizio scontro: accelerazione 1 turno ai compagni.
+
+### Treccia (P371, Eroe) · vince il 48,4% (con il kit generico 45,6%)
+- **Frustata** — Un nemico, corpo a corpo: danni ×1,2.
+- **Ti tengo il polso** — Un nemico, corpo a corpo: danni ×0,9, indebolimento 2 turni (probabile) · ricarica 3 turni.
+- **Calcio a molla** — Un nemico e i vicini: danni ×1,7, danni ×0,5 agli adiacenti.
+- *Pazienza* (passiva) — quando è colpito: potenziamento 1 turno a sé (max 2 volte).
+
+## Gruppo 16 · altre 20 Nuove leve, da Corallo a Cordata (approvato il 3 dicembre 2026)
+
+### Corallo (P372, Eroe) · vince il 47,5% (con il kit generico 54,9%)
+- **Ginocchiata di corallo** — Un nemico, corpo a corpo: danni ×1,2.
+- **Corazza viva** — Sé: scudo ×0,6, provocazione 2 turni · ricarica 3 turni.
+- **Barriera corallina** — Tutta la squadra: scudo ×0,35 a tutti.
+- *Punge chi tocca* (passiva) — quando è colpito: danni ×0,15 all'avversario (max 3 volte).
+
+### Duna (P373, Eroe) · vince il 48,5% (con il kit generico 50,3%)
+- **Calcio di sabbia** — Un nemico, corpo a corpo: danni ×1,25.
+- **Si disfa** — Sé: accelerazione 2 turni, fortificazione 1 turno · ricarica 3 turni.
+- **La mano di sabbia** — Un nemico, corpo a corpo: danni ×2,2, stordimento 1 turno (probabile).
+- *Da sola* (passiva) — sempre: danni +8%, precisione +3.
+
+### Spiraglio (P374, Eroe) · vince il 52,2% (con il kit generico 42,3%)
+- **Attraverso** — Un nemico, anche dietro le linee: danni ×1,5.
+- **La mano oltre il muro** — Un compagno: cura ×1,1, fortificazione 1 turno, accelerazione 1 turno · ricarica 3 turni.
+- **Dal muro** — Un nemico, anche dietro le linee: danni ×2,6.
+- *Mezza dentro, mezza fuori* (passiva) — sotto il 35% di Vita: fortificazione 2 turni a sé, accelerazione 1 turno a sé.
+
+### Balsamo (P375, Eroe) · vince il 48,5% (con il kit generico 42,4%)
+- **Bisturi di luce** — Un nemico, a distanza: danni ×1,3.
+- **Mani d'oro** — Un compagno: cura ×1 · ricarica 3 turni.
+- **Pronto soccorso** — Tutta la squadra: cura ×0,6 a tutti.
+- *Giuramento* (passiva) — quando cade un compagno: cura ×0,25 ai compagni (una volta).
+
+### Spugna (P376, Eroe) · vince il 51,7% (con il kit generico 53,8%)
+- **Scarica** — Un nemico, a distanza: danni ×1,15.
+- **Assorbe** — Sé: scudo ×0,6, potenziamento 2 turni · ricarica 3 turni.
+- **Restituisce tutto** — Tutti i nemici: danni ×1 a tutti, bruciatura 1 turno a tutti (probabile).
+- *Più la colpisci* (passiva) — quando è colpito: scudo ×0,07 a sé (max 3 volte).
+
+### Colata (P377, Cattivo) · vince il 47,5% (con il kit generico 49,3%)
+- **Frusta di bronzo** — Un nemico, corpo a corpo: danni ×1,25.
+- **Lo avvolge** — Un nemico, corpo a corpo: danni ×0,9, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Ondata fusa** — Un nemico e i vicini: danni ×1,5, bruciatura 1 turno (probabile), danni ×0,55 agli adiacenti.
+- *Si raffredda e indurisce* (passiva) — sotto il 40% di Vita: fortificazione 2 turni a sé, scudo ×0,3 a sé.
+
+### Mastice (P378, Cattivo) · vince il 49,5% (con il kit generico 41,0%)
+- **Spruzzo** — Un nemico, a distanza: danni ×1,2.
+- **Incollati** — Un nemico e i vicini: danni ×0,85, stordimento 1 turno (probabile), danni ×0,4 agli adiacenti · ricarica 3 turni.
+- **Ambra** — Tutti i nemici: danni ×0,9 a tutti, indebolimento 2 turni a tutti (probabile).
+- *Lenta ma ferma* (passiva) — sempre: velocità -4%, probabilità effetti +10.
+
+### Mordente (P379, Cattivo) · vince il 48,0% (con il kit generico 47,9%)
+- **Mani di ruggine** — Un nemico, corpo a corpo: danni ×1,4.
+- **Arrugginisce** — Un nemico, corpo a corpo: danni ×1,1, vulnerabilità 2 turni (probabile) · ricarica 3 turni.
+- **La macchia corre** — Tutti i nemici: danni ×0,95 a tutti, vulnerabilità 1 turno a tutti (probabile).
+- *Tutto si consuma* (passiva) — sempre: danni +15% contro chi ha vulnerabilità.
+
+### Mimo (P380, Cattivo) · vince il 53,4% (con il kit generico 49,0%)
+- **Stesso calcio** — Un nemico, corpo a corpo: danni ×1,15.
+- **Lo specchio** — Sé: potenziamento 2 turni, accelerazione 1 turno · ricarica 3 turni.
+- **Due calci in uno** — Un nemico, corpo a corpo: danni ×1,95.
+- *In silenzio* (passiva) — quando è colpito: accelerazione 1 turno a sé (max 2 volte).
+
+### Copione (P381, Cattivo) · vince il 47,9% (con il kit generico 45,4%)
+- **Pagine taglienti** — Un nemico, a distanza: danni ×1,15.
+- **Suggerisce la battuta** — Un compagno: potenziamento 2 turni, accelerazione 1 turno · ricarica 3 turni.
+- **Il finale l'ho scritto io** — Un nemico, anche dietro le linee: danni ×1,9, indebolimento 2 turni (probabile).
+- *Dalla buca* (passiva) — sempre: precisione +5, probabilità effetti +6.
+
+### Specchio (P382, Cattivo) · vince il 47,8% (con il kit generico 48,3%)
+- **Scheggia di specchio** — Un nemico, a distanza: danni ×1,2.
+- **Riflesso** — Sé: scudo ×0,5, fortificazione 1 turno · ricarica 3 turni.
+- **Mille riflessi** — Tutti i nemici: danni ×1 a tutti, vulnerabilità 1 turno a tutti (probabile).
+- *Ti restituisce il colpo* (passiva) — quando è colpito: danni ×0,22 all'avversario (max 3 volte).
+
+### Miccia (P383, Neutrale) · vince il 53,9% (con il kit generico 54,1%)
+- **Bullone acceso** — Un nemico, a distanza: danni ×1,2.
+- **Catena di scoppi** — Un nemico e i vicini: danni ×0,95, danni ×0,5 agli adiacenti · ricarica 3 turni.
+- **Tutto il cantiere** — Tutti i nemici: danni ×0,95 a tutti, bruciatura 1 turno a tutti (probabile).
+- *Miccia corta* (passiva) — sempre: danni +6%, precisione -3, critico +4.
+
+### Scavo (P384, Neutrale) · vince il 47,0% (con il kit generico 50,2%)
+- **Pala** — Un nemico, corpo a corpo: danni ×1,3.
+- **Da sotto** — Un nemico, anche dietro le linee: danni ×1,1, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Geyser di macerie** — Un nemico e i vicini: danni ×1,6, danni ×0,6 agli adiacenti.
+- *Sottoterra* (passiva) — a inizio scontro: fortificazione 1 turno a sé, scudo ×0,25 a sé.
+
+### Polizza (P385, Neutrale) · vince il 50,3% (con il kit generico 55,0%)
+- **Avambraccio** — Un nemico, corpo a corpo: danni ×1,15.
+- **Il cliente prima** — Un compagno: scudo ×0,8 · ricarica 3 turni.
+- **Copertura totale** — Tutta la squadra: scudo ×0,35 a tutti, provocazione 2 turni a sé.
+- *Premio pagato* (passiva) — sotto il 50% di Vita: fortificazione 2 turni a sé.
+
+### Clausola (P386, Neutrale) · vince il 49,3% (con il kit generico 44,6%)
+- **Postilla** — Un nemico, a distanza: danni ×1,2.
+- **Clausola vessatoria** — Un nemico, a distanza: danni ×1, indebolimento 2 turni (probabile) · ricarica 3 turni.
+- **Firmato** — Tutti i nemici: danni ×0,9 a tutti, stordimento 1 turno a tutti (probabile).
+- *Leggere bene* (passiva) — sempre: probabilità effetti +12.
+
+### Pizzica (P387, Neutrale) · vince il 55,0% (con il kit generico 56,1%)
+- **Tamburello** — Un nemico, corpo a corpo: danni ×1,2.
+- **Il vortice** — Un nemico e i vicini: danni ×0,9, indebolimento 1 turno (probabile), danni ×0,45 agli adiacenti · ricarica 3 turni.
+- **Tutta la piazza balla** — Tutti i nemici: danni ×0,95 a tutti.
+- *Non si ferma* (passiva) — sempre: velocità +12%.
+
+### Faldone (P388, Eroe) · vince il 54,8% (con il kit generico 45,0%)
+- **Fascicolo** — Un nemico, a distanza: danni ×1,1.
+- **Pratica arretrata** — Un nemico, a distanza: danni ×1, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **L'archivio intero** — Un nemico e i vicini: danni ×1,7, danni ×0,6 agli adiacenti.
+- *Tutto catalogato* (passiva) — sempre: precisione +6, critico +6.
+
+### Strobo (P389, Eroe) · vince il 52,6% (con il kit generico 56,1%)
+- **Battito** — Un nemico, a distanza: danni ×1,05.
+- **Stroboscopica** — Un nemico, a distanza: danni ×0,9, indebolimento 2 turni (probabile) · ricarica 3 turni.
+- **Il drop** — Tutti i nemici: danni ×0,85 a tutti, stordimento 1 turno a tutti (probabile).
+- *Alza il volume* (passiva) — a inizio scontro: potenziamento 1 turno a sé; sempre: velocità +4%.
+
+### Faglia (P390, Eroe) · vince il 54,5% (con il kit generico 54,0%)
+- **Scossa** — Un nemico, a distanza: danni ×1,1.
+- **Ricuce la strada** — Tutta la squadra: fortificazione 2 turni a tutti · ricarica 3 turni.
+- **Faglia aperta** — Tutti i nemici: danni ×0,9 a tutti, stordimento 1 turno a tutti (probabile).
+- *Sente arrivare la scossa* (passiva) — sempre: velocità +6%, probabilità effetti +5.
+
+### Cordata (P391, Eroe) · vince il 47,7% (con il kit generico 56,5%)
+- **Piccozza** — Un nemico, corpo a corpo: danni ×1,2.
+- **In cordata** — Un compagno: scudo ×0,7, accelerazione 1 turno · ricarica 3 turni.
+- **Nessuno resta giù** — Tutta la squadra: cura ×0,35 a tutti, fortificazione 1 turno a tutti.
+- *Tiene il peso* (passiva) — quando cade un compagno: fortificazione 2 turni ai compagni (una volta).
+
+## Gruppo 17 · le ultime 20 Nuove leve, da Protesi a Sonnambula (approvato il 3 dicembre 2026)
+
+### Protesi (P392, Cattivo) · vince il 47,9% (con il kit generico 53,2%)
+- **Braccio di rame** — Un nemico, corpo a corpo: danni ×1,35.
+- **Colpo di calore** — Un nemico, a distanza: danni ×1,1, bruciatura 2 turni (probabile) · ricarica 3 turni.
+- **Ribalta l'auto** — Un nemico e i vicini: danni ×1,7, danni ×0,55 agli adiacenti.
+- *Il rinculo* (passiva) — quando colpisce: fortificazione 1 turno a sé (max 2 volte).
+
+### Rapace (P393, Cattivo) · vince il 52,0% (con il kit generico 58,1%)
+- **Piume d'acciaio** — Un nemico, a distanza: danni ×1,15.
+- **Picchiata** — Un nemico, anche dietro le linee: danni ×1,2, vulnerabilità 1 turno (probabile) · ricarica 3 turni.
+- **Ventaglio** — Tutti i nemici: danni ×1 a tutti.
+- *Sempre in quota* (passiva) — sempre: critico +5, velocità +8%.
+
+### Sipario (P394, Cattivo) · vince il 54,8% (con il kit generico 46,6%)
+- **Velluto** — Un nemico, a distanza: danni ×1,1.
+- **Cala il sipario** — Un nemico, a distanza: danni ×0,85, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Fine dello spettacolo** — Tutti i nemici: danni ×0,9 a tutti, indebolimento 2 turni a tutti (probabile).
+- *Dietro le quinte* (passiva) — sotto il 40% di Vita: scudo ×0,4 a sé, accelerazione 1 turno a sé.
+
+### Brivido (P395, Cattivo) · vince il 55,0% (con il kit generico 55,3%)
+- **Sussurro** — Un nemico, a distanza: danni ×1,15.
+- **La tua paura** — Un nemico, a distanza: danni ×0,9, indebolimento 2 turni (probabile) · ricarica 3 turni.
+- **Le ombre escono** — Tutti i nemici: danni ×0,9 a tutti, stordimento 1 turno a tutti (probabile).
+- *Ti si gela il sangue* (passiva) — quando è colpito: indebolimento 1 turno all'avversario (probabile) (max 2 volte).
+
+### Sgombero (P396, Neutrale) · vince il 49,2% (con il kit generico 46,3%)
+- **Sparisce** — Un nemico, a distanza: danni ×1,1.
+- **Altrove** — Un compagno: scudo ×0,6, accelerazione 1 turno · ricarica 3 turni.
+- **Il cumulo cade sul camion** — Un nemico e i vicini: danni ×1,8, danni ×0,6 agli adiacenti.
+- *Niente si perde* (passiva) — quando cade un compagno: scudo ×0,3 ai compagni (una volta).
+
+### Isobara (P397, Neutrale) · vince il 55,5% (con il kit generico 51,3%)
+- **Grandine** — Un nemico, a distanza: danni ×1,1.
+- **Bassa pressione** — Tutti i nemici: danni ×0,6 a tutti, vulnerabilità 1 turno a tutti (probabile) · ricarica 3 turni.
+- **Grandinata** — Tutti i nemici: danni ×0,88 a tutti, stordimento 1 turno a tutti (probabile).
+- *Previsioni* (passiva) — sempre: critico +6, probabilità effetti +6.
+
+### Perizia (P398, Neutrale) · vince il 49,9% (con il kit generico 48,8%)
+- **Occhio esperto** — Un nemico, anche dietro le linee: danni ×1,15.
+- **Trova il punto debole** — Un nemico, anche dietro le linee: danni ×1, vulnerabilità 2 turni (probabile) · ricarica 3 turni.
+- **Il placcaggio** — Un nemico, anche dietro le linee: danni ×2.
+- *Vede attraverso* (passiva) — sempre: precisione +4, danni +10% contro chi ha vulnerabilità.
+
+### Mannaro (P399, Neutrale) · vince il 52,8% (con il kit generico 59,6%)
+- **Artigli** — Un nemico, corpo a corpo: danni ×1,3.
+- **Ululato** — Sé: potenziamento 2 turni, accelerazione 1 turno · ricarica 3 turni.
+- **Il balzo** — Un nemico, anche dietro le linee: danni ×2,2.
+- *Fiuta la paura* (passiva) — quando mette KO: cura ×0,2 a sé (max 2 volte).
+
+### Lavagna (P400, Eroe) · vince il 48,8% (con il kit generico 44,3%)
+- **Gesso** — Un nemico, a distanza: danni ×1,2.
+- **Gabbia di gesso** — Un nemico, a distanza: danni ×1, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Tutti al posto** — Tutti i nemici: danni ×0,95 a tutti, indebolimento 2 turni a tutti (probabile).
+- *Sotto il cinque* (passiva) — sempre: probabilità effetti +6, danni +12% contro chi ha indebolimento.
+
+### Pertica (P401, Eroe) · vince il 55,0% (con il kit generico 56,2%)
+- **Passo da gigante** — Un nemico, corpo a corpo: danni ×1,25.
+- **Solleva l'autobus** — Sé: scudo ×0,6, provocazione 2 turni · ricarica 3 turni.
+- **Dieci metri** — Un nemico e i vicini: danni ×1,75, stordimento 1 turno (probabile), danni ×0,6 agli adiacenti.
+- *Più cresce* (passiva) — sotto il 50% di Vita: potenziamento 2 turni a sé, fortificazione 2 turni a sé.
+
+### Crogiolo (P402, Cattivo) · vince il 48,2% (con il kit generico 44,5%)
+- **Luce liquida** — Un nemico, a distanza: danni ×1,2.
+- **Forgia un Segno** — Un compagno: scudo ×0,4, potenziamento 2 turni · ricarica 3 turni.
+- **Il crogiolo si rovescia** — Tutti i nemici: danni ×1 a tutti, bruciatura 2 turni a tutti (probabile).
+- *Una sola forza* (passiva) — sempre: danni +14%, velocità -6%.
+
+### Pastore (P403, Cattivo) · vince il 47,1% (con il kit generico 49,8%)
+- **Il filo** — Un nemico, a distanza: danni ×1,15.
+- **Tre mosse sole** — Un nemico, a distanza: danni ×0,9, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Il presepe si muove** — Tutti i nemici: danni ×0,95 a tutti, indebolimento 1 turno a tutti (probabile).
+- *Chi è appeso ai fili* (passiva) — quando colpisce: indebolimento 1 turno all'avversario (probabile) (max 3 volte).
+
+### Comparsa (P404, Cattivo) · vince il 51,0% (con il kit generico 44,6%)
+- **Battuta rubata** — Un nemico, corpo a corpo: danni ×1,2.
+- **La scena è mia** — Un nemico, a distanza: danni ×0,9, indebolimento 2 turni (probabile), potenziamento 1 turno a sé · ricarica 3 turni.
+- **Il protagonista sono io** — Un nemico, anche dietro le linee: danni ×2,2.
+- *Una faccia sua non ce l'ha* (passiva) — quando mette KO: potenziamento 2 turni a sé, accelerazione 2 turni a sé (una volta).
+
+### Mattone (P405, Neutrale) · vince il 49,5% (con il kit generico 48,3%)
+- **Pugno d'acciaio** — Un nemico, corpo a corpo: danni ×1,25.
+- **Diventa vetro** — Sé: fortificazione 2 turni, scudo ×0,5 · ricarica 3 turni.
+- **Il capofamiglia** — Un nemico e i vicini: danni ×1,8, danni ×0,6 agli adiacenti.
+- *Di che materiale sei* (passiva) — quando è colpito: fortificazione 2 turni a sé, potenziamento 1 turno a sé (una volta).
+
+### Rischio (P406, Neutrale) · vince il 55,2% (con il kit generico 47,3%)
+- **Calcolo** — Un nemico, a distanza: danni ×1,1.
+- **L'insegna cade** — Un compagno: scudo ×0,75, accelerazione 1 turno · ricarica 3 turni.
+- **Il disastro previsto** — Tutti i nemici: danni ×0,95 a tutti, vulnerabilità 1 turno a tutti (probabile).
+- *Lo sapeva già* (passiva) — a inizio scontro: scudo ×0,12 ai compagni.
+
+### Malocchio (P407, Neutrale) · vince il 48,4% (con il kit generico 44,8%)
+- **Lo sguardo** — Un nemico, a distanza: danni ×1,2.
+- **Il malocchio** — Un nemico, a distanza: danni ×0,95, vulnerabilità 2 turni (probabile), indebolimento 2 turni (probabile) · ricarica 3 turni.
+- **Iettatura** — Tutti i nemici: danni ×0,95 a tutti, indebolimento 2 turni a tutti (probabile).
+- *Le corna non bastano* (passiva) — sempre: probabilità effetti +10, danni +8% contro chi ha indebolimento.
+
+### Basalto (P408, Eroe) · vince il 53,9% (con il kit generico 53,9%)
+- **Pugno di basalto** — Un nemico, corpo a corpo: danni ×1,25.
+- **Raffredda la colata** — Un nemico, corpo a corpo: danni ×1, stordimento 1 turno (probabile) · ricarica 3 turni.
+- **Muro di colonne** — Tutta la squadra: scudo ×0,4 a tutti, fortificazione 1 turno a tutti.
+- *Pelle di roccia* (passiva) — a inizio scontro: scudo ×0,25 a sé, fortificazione 1 turno a sé.
+
+### Ricambio (P409, Cattivo) · vince il 53,3% (con il kit generico 55,2%)
+- **Pezzi di ricambio** — Un nemico, corpo a corpo: danni ×1,25.
+- **Si rimonta** — Sé: cura ×0,6, fortificazione 1 turno · ricarica 3 turni.
+- **Carica a pezzi** — Un nemico e i vicini: danni ×1,9, danni ×0,65 agli adiacenti.
+- *Fenice di rottami* (passiva) — sotto il 20% di Vita: cura ×0,5 a sé, potenziamento 2 turni a sé.
+
+### Moviola (P410, Neutrale) · vince il 53,5% (con il kit generico 42,6%)
+- **Fotogramma** — Un nemico, a distanza: danni ×1,25.
+- **Riavvolgi** — Un compagno: cura ×1, fortificazione 1 turno · ricarica 3 turni.
+- **Il crollo all'indietro** — Tutta la squadra: cura ×0,55 a tutti, accelerazione 1 turno a tutti.
+- *Rivediamola* (passiva) — sotto il 25% di Vita: cura ×0,45 a sé.
+
+### Sonnambula (P411, Neutrale) · vince il 55,3% (con il kit generico 46,1%)
+- **Mano di sogno** — Un nemico, anche dietro le linee: danni ×1,15.
+- **Sogna in grande** — Tutta la squadra: potenziamento 1 turno a tutti · ricarica 3 turni.
+- **Fuori dalla finestra** — Un nemico, anche dietro le linee: danni ×2, stordimento 1 turno (probabile).
+- *Il corpo resta a letto* (passiva) — sempre: critico +8, velocità +6%.
