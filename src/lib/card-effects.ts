@@ -56,6 +56,10 @@ const SIGNATURE_EFFECTS: Record<string, CardEffect> = {
   P349: "embers",
   P350: "aura",
   P351: "glitch",
+  P408: "embers",
+  P409: "bolts",
+  P410: "glitch",
+  P411: "aura",
 };
 
 export function cardEffects(card: { code?: string; rarity: { rank: number } }, size: "lg" | "sm"): CardEffect[] {

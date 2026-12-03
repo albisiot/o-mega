@@ -16,15 +16,15 @@ update public.events set variant_chance_percent = null where variant_chance_perc
 -- The catalog: no variant on a level card, which no pack can give.
 do $$
 begin
-  assert (select count(*) from public.card_variants where style = 'neon') = 24, 'neon series should have 24 variants';
-  assert (select count(*) from public.card_variants where style = 'epic') = 12, 'epic series should have 12 variants';
+  assert (select count(*) from public.card_variants where style = 'neon') = 25, 'neon series should have 25 variants';
+  assert (select count(*) from public.card_variants where style = 'epic') = 13, 'epic series should have 13 variants';
   assert (
     select jsonb_object_agg(style, n) from (
       -- The drawings made for a Cronaca (is_active = false) are counted below, not here.
       select style, count(*) as n from public.card_variants where style not in ('neon', 'epic') and is_active group by style
     ) s
-  ) = '{"cinema": 11, "pastel": 12, "gold": 11, "classic": 11, "retro": 11, "oil": 11, "cartoon": 11, "poster": 11, "inferno": 11, "graphite": 11, "marble": 11, "gothic": 12, "tarot": 13, "ink": 12, "fantasy": 11, "prism": 11, "comet": 11, "regal": 11, "render": 12, "phoenix": 11, "manga": 11, "stained": 12, "crimson": 11, "wraith": 12, "flame": 12, "shadow": 11, "etching": 12, "circuit": 11, "watercolor": 11, "tempera": 11, "zombie": 11, "portrait": 11, "iris": 6, "cyber": 6, "geometric": 6, "pulp": 6, "realism": 6, "ornate": 6, "nineties": 6, "anime": 6}'::jsonb,
-    'every series has its expected number of variants (the eight styles of 20 November 2026 with the Marches, P262-P291, and the Segnati, P292-P351)';
+  ) = '{"cinema": 13, "pastel": 13, "gold": 12, "classic": 12, "retro": 13, "oil": 12, "cartoon": 12, "poster": 12, "inferno": 12, "graphite": 12, "marble": 12, "gothic": 13, "tarot": 14, "ink": 13, "fantasy": 12, "prism": 12, "comet": 12, "regal": 12, "render": 13, "phoenix": 12, "manga": 12, "stained": 13, "crimson": 12, "wraith": 13, "flame": 13, "shadow": 12, "etching": 13, "circuit": 12, "watercolor": 12, "tempera": 12, "zombie": 12, "portrait": 12, "iris": 9, "cyber": 9, "geometric": 9, "pulp": 9, "realism": 9, "ornate": 9, "nineties": 9, "anime": 9}'::jsonb,
+    'every series has its expected number of variants (the eight styles of 20 November 2026 with the Marches, P262-P291, the Segnati, P292-P351, and the Nuove leve, P352-P411)';
   assert not exists (
     select 1 from public.card_variants v
     join public.card_definitions d on d.id = v.definition_id

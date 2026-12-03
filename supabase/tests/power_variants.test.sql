@@ -35,8 +35,9 @@ begin
     group by power_code, power_params, faction having count(*) > 1
   ), 'an exact power on two cards of one faction';
   -- 157 on 16 November 2026, then the twenty of the Thousand Suns with a power (P242-P261)
-  -- and the twenty of the Marches (P272-P291), then the forty-one Segnati with a power (P311-P351).
-  assert (select count(*) from public.card_definitions where power_code is not null) = 238, 'cards with a power';
+  -- and the twenty of the Marches (P272-P291), then the forty-one Segnati with a power (P311-P351)
+  -- and the forty-one Nuove leve with a power (P371-P411).
+  assert (select count(*) from public.card_definitions where power_code is not null) = 279, 'cards with a power';
 
   assert public.power_text('bond_threshold', '{"bonus": 3, "min_allies": 2}')
     = '+3 se in squadra ci sono almeno 2 altri personaggi della sua fazione', 'Legame text';

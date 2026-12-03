@@ -36,6 +36,10 @@ describe("cardEffects", () => {
     expect(cardEffects(card(5, "P349"), "lg")).toContain("embers");
     expect(cardEffects(card(5, "P350"), "lg")).toContain("aura");
     expect(cardEffects(card(5, "P351"), "lg")).toContain("glitch");
+    expect(cardEffects(card(5, "P408"), "lg")).toContain("embers");
+    expect(cardEffects(card(5, "P409"), "lg")).toContain("bolts");
+    expect(cardEffects(card(5, "P410"), "lg")).toContain("glitch");
+    expect(cardEffects(card(5, "P411"), "lg")).toContain("aura");
   });
 
   it("keeps small cards calm", () => {

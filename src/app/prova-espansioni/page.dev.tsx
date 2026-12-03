@@ -32,6 +32,7 @@ const BATCHES: [string, string, number, number][] = [
   ["mille_soli", "Mille Soli", 232, 261],
   ["marche_arcadia", "Marche di Arcadia", 262, 291],
   ["segnati", "Segnati", 292, 351],
+  ["nuove_leve", "Nuove leve", 352, 411],
 ];
 
 function withBatches(reference: AdminCardReference): AdminCardReference {

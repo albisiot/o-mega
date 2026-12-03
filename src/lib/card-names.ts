@@ -3113,6 +3113,484 @@ const STYLES: Record<string, NameStyle> = {
     glow: "rgb(255 255 255 / 0.6)",
     line: "#ffffff",
   },
+  // The Nuove leve (P352-P411): the people the volcano's heat has just marked.
+  // Radice: the cloister gardener, green letters wrapped in brambles.
+  P352: {
+    font: "myth",
+    fill: layers(veins("rgb(120 70 30 / 0.75)"), grad("#d8f0a0", "#5a9a3a 50%", "#2a4a1a")),
+    rim: "#0a1206",
+    side: ["#3a2a14", "#0a1206"],
+    depth: 7,
+  },
+  // Fionda: the slingshot boy, red-hot pellets on cheap orange.
+  P353: {
+    font: "comic",
+    fill: layers(dots("rgb(255 240 120 / 0.7)", 0.2), grad("#fff0d0", "#ff7a1a 50%", "#a8300a")),
+    rim: "#140602",
+    side: ["#6a1e06", "#140602"],
+    slant: 6,
+  },
+  // Impasto: the baker, soft risen dough dusted with flour.
+  P354: {
+    font: "bubble",
+    fill: layers(grain("rgb(255 255 255 / 0.35)"), grad("#fffaf0", "#f0d8a8 55%", "#c89a5a")),
+    rim: "#3a2410",
+    side: ["#a87840", "#3a2410"],
+    depth: 10,
+  },
+  // Botto: the firework runner, stars bursting on midnight blue.
+  P355: {
+    font: "block",
+    fill: layers(stars("rgb(255 220 60 / 0.9)"), grad("#4a3aa8", "#1a1a5a 55%", "#0a0a2a")),
+    rim: "#ff3a8a",
+    side: ["#1a0a3a", "#050210"],
+    glow: "rgb(255 200 60 / 0.45)",
+  },
+  // Diapason: the blind piano tuner, rings of sound on dark green.
+  P356: {
+    font: "elegant",
+    fill: layers(waves("rgb(255 80 170 / 0.55)"), grad("#e8f4ec", "#7aa890 50%", "#1e4a34")),
+    rim: "#04100a",
+    side: ["#163a28", "#04100a"],
+    tracking: 0.03,
+  },
+  // Idrante: the hydrant rider, a jet of water in fireman's red.
+  P357: {
+    font: "anton",
+    fill: layers(waves("rgb(255 255 255 / 0.6)"), grad("#d8f6ff", "#38b0e8 50%", "#0a4a8a")),
+    rim: "#020a14",
+    side: ["#a81a1a", "#200404"],
+    slant: 5,
+    depth: 9,
+  },
+  // Calce: the mason, grey mortar between the bricks.
+  P358: {
+    font: "stencil",
+    fill: layers(bricks("rgb(70 70 74 / 0.7)"), grad("#f4f2ec", "#c8c4b8 50%", "#8a867a")),
+    rim: "#121210",
+    side: ["#5a5650", "#121210"],
+  },
+  // Pinza: the crane operator, hazard yellow and black on steel.
+  P359: {
+    font: "stencil",
+    fill: layers(stripes("rgb(20 20 20 / 0.8)", 135, 0.1), grad("#fff6a0", "#f0c814 50%", "#b08a04")),
+    rim: "#0a0802",
+    side: ["#4a4a50", "#0a0a0c"],
+    depth: 10,
+  },
+  // Mirino: the guard with the lens eye, a red beam across brass.
+  P360: {
+    font: "scifi",
+    fill: layers(scanlines("rgb(255 30 30 / 0.55)"), metal("#fff0c8", "#d8a848", "#8a5a18", "#6a4410", "#2a1a06")),
+    rim: "#100402",
+    side: ["#7a1010", "#100402"],
+    glow: "rgb(255 40 40 / 0.4)",
+  },
+  // Miasma: the plant worker, violet gas leaking from the letters.
+  P361: {
+    font: "horror",
+    fill: layers(drips("rgb(190 120 255 / 0.7)"), grad("#efe0ff", "#9a5ae0 50%", "#3a145a")),
+    rim: "#0c0414",
+    side: ["#2a2a2e", "#08080a"],
+    glow: "rgb(170 90 255 / 0.5)",
+  },
+  // Pupazzo: the ventriloquist's dummy, mustard wood with painted seams.
+  P362: {
+    font: "comic",
+    fill: layers(stitches("rgb(90 40 10 / 0.7)"), grad("#fff2b0", "#d8a82a 50%", "#8a5a10")),
+    rim: "#1a0c02",
+    side: ["#7a1a2a", "#1a0406"],
+    jitter: [[-4, 0], [3, -0.03], [-2, 0.02], [4, 0]],
+  },
+  // Fondale: the scene painter, wet paint running off the canvas.
+  P363: {
+    font: "bubble",
+    fill: layers(drips("rgb(255 70 140 / 0.75)"), grad("#ffe9a0", "#40c0d8 50%", "#2a5aa8")),
+    rim: "#0a0a18",
+    side: ["#e85a1a", "#2a0a02"],
+    slant: -4,
+  },
+  // Sagoma: the shadow-puppet player, black shapes in a spotlight.
+  P364: {
+    font: "myth",
+    fill: grad("#2a2a30", "#0a0a0e 50%", "#000000"),
+    rim: "#fff2c0",
+    side: ["#5a4a20", "#0a0804"],
+    glow: "rgb(255 236 170 / 0.55)",
+  },
+  // Polvere: the Ruocco cousin who turns into building dust.
+  P365: {
+    font: "block",
+    fill: layers(grain("rgb(255 255 255 / 0.45)"), grad("#f4f0e8", "#b8b0a0 50%", "#6a645a")),
+    rim: "#1a1814",
+    side: ["#8a8478", "#1a1814"],
+    split: ["rgb(220 214 200 / 0.45)", "rgb(160 150 136 / 0.45)"],
+    haze: true,
+  },
+  // Scheggia: the youngest Ruocco, a ring of glass shards.
+  P366: {
+    font: "scifi",
+    fill: facets("#f0fbff", "#9adcf0", "#2a6a8a"),
+    rim: "#02080c",
+    side: ["#a8203a", "#18040a"],
+    line: "#ffffff",
+  },
+  // Timbro: the Agenzia clerk, red stamp ink on official paper.
+  P367: {
+    font: "slab",
+    fill: layers(dots("rgb(200 20 30 / 0.45)", 0.12), grad("#fffaf0", "#f0e4c8 50%", "#c8b48a")),
+    rim: "#a8101a",
+    side: ["#c8a050", "#3a2a0a"],
+  },
+  // Arnia: the beekeeper, honeycomb and buzzing gold.
+  P368: {
+    font: "bubble",
+    fill: layers(honeycomb("rgb(120 70 0 / 0.55)"), grad("#fff8c0", "#ffc020 50%", "#c07a00")),
+    rim: "#140a00",
+    side: ["#2a1a04", "#0a0600"],
+    jitter: [[2, 0], [-2, -0.02], [3, 0.02]],
+  },
+  // Fatuo: the tomb keeper, pale blue flame that wanders.
+  P369: {
+    font: "gothic",
+    fill: grad("#f0ffff", "#80e8ff 45%", "#1a7aa8"),
+    rim: "#02121a",
+    side: ["#0a3a5a", "#020a12"],
+    glow: "rgb(120 230 255 / 0.65)",
+  },
+  // Campana: the bell ringer, bronze struck by lightning.
+  P370: {
+    font: "myth",
+    fill: layers(zigzag("rgb(200 240 255 / 0.85)"), metal("#ffe8b0", "#c88a3a", "#7a4a14", "#5a3410", "#201004")),
+    rim: "#120802",
+    side: ["#5a3410", "#120802"],
+    depth: 9,
+  },
+  // Treccia: the hairdresser, black and silver braids.
+  P371: {
+    font: "elegant",
+    fill: layers(stripes("rgb(220 220 230 / 0.7)", 60, 0.06), grad("#4a4a54", "#1a1a20 50%", "#000000")),
+    rim: "#e0e0ea",
+    side: ["#7a1a5a", "#14040e"],
+  },
+  // Corallo: the diver of coral, pink scales over sea blue.
+  P372: {
+    font: "bubble",
+    fill: layers(scales("rgb(255 255 255 / 0.45)"), grad("#ffd8d0", "#ff6a5a 50%", "#b02a3a")),
+    rim: "#0a1420",
+    side: ["#0a4a6a", "#02121a"],
+  },
+  // Duna: the lifeguard of sand, letters running grain by grain.
+  P373: {
+    font: "anton",
+    fill: layers(grain("rgb(120 80 20 / 0.45)"), grad("#fff4d0", "#e8c070 50%", "#a87a30")),
+    rim: "#1a1004",
+    side: ["#c83a2a", "#2a0804"],
+    split: ["rgb(240 200 120 / 0.4)", "rgb(200 150 70 / 0.4)"],
+  },
+  // Spiraglio: the rescuer who walks through walls, half in and half out.
+  P374: {
+    font: "anton",
+    fill: grad("#e8fbff", "#5ad8f0 50%", "#1a6a9a"),
+    rim: "#04121c",
+    side: ["#6a6a72", "#141418"],
+    split: ["rgb(90 216 240 / 0.45)", "rgb(255 90 60 / 0.4)"],
+    haze: true,
+  },
+  // Balsamo: the Nucleo's doctor, golden hands on a white coat.
+  P375: {
+    font: "elegant",
+    fill: grad("#ffffff", "#f8f4ea 50%", "#d8d0bc"),
+    rim: "#c8961a",
+    side: ["#e8b030", "#5a3a04"],
+    glow: "rgb(255 210 80 / 0.6)",
+  },
+  // Spugna: the lineworker who soaks up power, current in high-vis orange.
+  P376: {
+    font: "block",
+    fill: layers(circuit("rgb(120 230 255 / 0.8)"), grad("#ffe0b0", "#ff8a1a 50%", "#b04a04")),
+    rim: "#140802",
+    side: ["#2a3a5a", "#060a14"],
+    glow: "rgb(120 220 255 / 0.35)",
+  },
+  // Colata: the founder of molten bronze.
+  P377: {
+    font: "slab",
+    fill: layers(cracks("rgb(255 250 180 / 0.9)"), metal("#fff0a0", "#ffa020", "#c05a0a", "#8a3404", "#3a1002")),
+    rim: "#180600",
+    side: ["#6a3a14", "#140600"],
+    glow: "rgb(255 150 40 / 0.5)",
+  },
+  // Mastice: the chemist, amber glue that will not let go.
+  P378: {
+    font: "bubble",
+    fill: layers(drips("rgb(255 200 60 / 0.8)"), grad("#fff0c0", "#e0a030 50%", "#8a5a0a")),
+    rim: "#1a0e02",
+    side: ["#5a4a6a", "#100c14"],
+    depth: 6,
+  },
+  // Mordente: the tanner whose hands rust steel.
+  P379: {
+    font: "stencil",
+    fill: layers(cracks("rgb(60 24 8 / 0.75)"), grad("#f0b080", "#b8541e 50%", "#5a2408")),
+    rim: "#140602",
+    side: ["#3a2a20", "#0a0604"],
+  },
+  // Mimo: the mime, black and white stripes, not a word.
+  P380: {
+    font: "elegant",
+    fill: layers(stripes("rgb(10 10 12 / 0.95)", 180, 0.1), "#ffffff"),
+    rim: "#000000",
+    side: ["#c8102a", "#2a0208"],
+    jitter: [[-3, 0.02], [3, -0.02]],
+  },
+  // Copione: the prompter, lines of script on old paper.
+  P381: {
+    font: "myth",
+    fill: layers(scanlines("rgb(60 40 20 / 0.4)"), grad("#fffbea", "#ecdcb0 50%", "#b89a60")),
+    rim: "#1a1206",
+    side: ["#6a1a2a", "#14040a"],
+    tracking: 0.02,
+  },
+  // Specchio: the actress of the mirror, silver cracked into shards.
+  P382: {
+    font: "elegant",
+    fill: layers(cracks("rgb(255 255 255 / 0.8)", "1.6em 0.8em"), facets("#ffffff", "#c8d0e0", "#6a7488")),
+    rim: "#0a0c12",
+    side: ["#c8a040", "#2a1e04"],
+    glow: "rgb(220 230 255 / 0.4)",
+  },
+  // Miccia: the blaster, a chain of bangs along a lit fuse.
+  P383: {
+    font: "comic",
+    fill: layers(zigzag("rgb(255 255 200 / 0.9)"), grad("#fff4a0", "#ff5a1a 50%", "#8a1404")),
+    rim: "#140400",
+    side: ["#4a5a2a", "#0c1006"],
+    slant: 8,
+    depth: 9,
+  },
+  // Scavo: the miner who comes up through the asphalt.
+  P384: {
+    font: "stencil",
+    fill: layers(grain("rgb(30 20 10 / 0.5)"), grad("#e8c890", "#9a6a3a 50%", "#4a2e14")),
+    rim: "#0c0804",
+    side: ["#2a2a2e", "#08080a"],
+    depth: 11,
+  },
+  // Polizza: the bodyguard who walks out of a collapse, charcoal and steel.
+  P385: {
+    font: "slab",
+    fill: metal("#f4f4f6", "#9a9aa4", "#5a5a64", "#3a3a42", "#14141a"),
+    rim: "#000000",
+    side: ["#2a2a32", "#000000"],
+    depth: 12,
+  },
+  // Clausola: the lawyer, a glowing magenta ribbon of small print.
+  P386: {
+    font: "myth",
+    fill: layers(stripes("rgb(255 80 180 / 0.65)", 160, 0.05), grad("#ffffff", "#e8e4f0 50%", "#a8a0b8")),
+    rim: "#14061a",
+    side: ["#2a1a3a", "#0a0610"],
+    line: "#ff5ab4",
+  },
+  // Pizzica: the dancer, red skirt spinning with ribbons.
+  P387: {
+    font: "comic",
+    fill: layers(vortex("rgb(255 220 80 / 0.55)", "rgb(255 255 255 / 0)"), grad("#ffd0d0", "#e81a3a 50%", "#7a0414")),
+    rim: "#1a0204",
+    side: ["#1a4a2a", "#041008"],
+    jitter: [[-6, 0], [5, -0.04], [-3, 0.03], [6, 0]],
+  },
+  // Faldone: the archivist, a storm of folders and pages.
+  P388: {
+    font: "slab",
+    fill: layers(blueprint("rgb(80 60 30 / 0.3)"), grad("#fff6e0", "#e0c890 50%", "#a8844a")),
+    rim: "#1a1004",
+    side: ["#3a5a3a", "#0a140a"],
+    jitter: [[2, 0], [-2, 0.02], [1, -0.02]],
+  },
+  // Strobo: the DJ, strobing magenta and cyan on black.
+  P389: {
+    font: "pixel",
+    fill: layers(scanlines("rgb(0 0 0 / 0.35)"), grad("#ffffff", "#ff3ac8 45%", "#5a0a6a")),
+    rim: "#000000",
+    side: ["#1a1a2a", "#000000"],
+    split: ["rgb(255 40 200 / 0.6)", "rgb(40 230 255 / 0.6)"],
+  },
+  // Faglia: the seismologist holding the street shut, orange light in the cracks.
+  P390: {
+    font: "block",
+    fill: layers(cracks("rgb(255 150 30 / 0.9)"), grad("#8a8a90", "#4a4a52 50%", "#1a1a20")),
+    rim: "#ff8a1a",
+    side: ["#c8102a", "#200206"],
+  },
+  // Cordata: the mountain rescuer, red rope and a steel carabiner.
+  P391: {
+    font: "anton",
+    fill: layers(stitches("rgb(255 255 255 / 0.7)"), grad("#ffd8d0", "#d81a2a 50%", "#6a040e")),
+    rim: "#0a0204",
+    side: ["#8a8a94", "#1a1a1e"],
+    tracking: 0.02,
+  },
+  // Protesi: the copper arm that throws heat.
+  P392: {
+    font: "stencil",
+    fill: layers(circuit("rgb(60 30 10 / 0.6)"), metal("#ffe0c0", "#d88a4a", "#8a4a1a", "#6a3410", "#2a1004")),
+    rim: "#140602",
+    side: ["#4a5a2a", "#0e1206"],
+    depth: 10,
+  },
+  // Rapace: the flyer of steel feathers.
+  P393: {
+    font: "speed",
+    fill: layers(claws("rgb(30 34 40 / 0.6)"), metal("#ffffff", "#b8c0cc", "#6a7480", "#4a525c", "#1a1e24")),
+    rim: "#060708",
+    side: ["#e87a1a", "#2a1002"],
+    slant: 12,
+  },
+  // Sipario: the stage manager, crimson velvet and gold fringe.
+  P394: {
+    font: "elegant",
+    fill: layers(stripes("rgb(60 0 10 / 0.45)", 90, 0.07), grad("#ff8a9a", "#b0102a 50%", "#4a0410")),
+    rim: "#e8c050",
+    side: ["#a87a1a", "#2a1a02"],
+  },
+  // Brivido: the actor whose fears come out of his coat.
+  P395: {
+    font: "horror",
+    fill: layers(drips("rgb(20 40 30 / 0.7)"), grad("#d8f0e0", "#5a8a6a 50%", "#1a2e22")),
+    rim: "#020604",
+    side: ["#3a145a", "#0a0414"],
+    glow: "rgb(150 60 220 / 0.45)",
+  },
+  // Sgombero: the Ruocco mother, rubble floating in a magenta arc.
+  P396: {
+    font: "block",
+    fill: layers(bricks("rgb(40 40 44 / 0.55)"), grad("#e0dcd4", "#8a8680 50%", "#4a4640")),
+    rim: "#120c10",
+    side: ["#3a5a8a", "#0a1220"],
+    glow: "rgb(255 60 180 / 0.45)",
+  },
+  // Isobara: the weatherman, isobars and hail on a forecast map.
+  P397: {
+    font: "scifi",
+    fill: layers(waves("rgb(255 255 255 / 0.65)"), grad("#d0ecff", "#3a8ae8 50%", "#0a2a6a")),
+    rim: "#020814",
+    side: ["#1a1a4a", "#04040e"],
+    line: "#ffffff",
+  },
+  // Perizia: the investigator who sees through walls, a plan in glowing lines.
+  P398: {
+    font: "slab",
+    fill: layers(blueprint("rgb(255 80 200 / 0.5)"), grad("#f0e8d8", "#c0a878 50%", "#7a6440")),
+    rim: "#140e06",
+    side: ["#5a3a1a", "#140a02"],
+    glow: "rgb(255 80 200 / 0.3)",
+  },
+  // Mannaro: the shepherd turning into a wolf, grey fur and claw marks.
+  P399: {
+    font: "horror",
+    fill: layers(claws("rgb(30 20 14 / 0.7)"), grad("#e8e4dc", "#9a948a 50%", "#4a443a")),
+    rim: "#0a0806",
+    side: ["#5a3a1e", "#140a04"],
+    slant: 6,
+  },
+  // Lavagna: the schoolmistress, white chalk on a green board.
+  P400: {
+    font: "bubble",
+    fill: layers(grain("rgb(255 255 255 / 0.3)"), grad("#ffffff", "#eef2ee 50%", "#c8d0c8")),
+    rim: "#1a3a2a",
+    side: ["#1e4a34", "#04120a"],
+    line: "#ffffff",
+  },
+  // Pertica: the giant in hi-vis orange.
+  P401: {
+    font: "block",
+    fill: layers(stripes("rgb(220 230 230 / 0.7)", 0, 0.08), grad("#ffd0a0", "#ff7a0a 50%", "#b04000")),
+    rim: "#100600",
+    side: ["#2a2a34", "#08080c"],
+    depth: 14,
+  },
+  // Crogiolo: the old founder of Segni, a river of liquid light.
+  P402: {
+    font: "myth",
+    fill: layers(waves("rgb(255 255 255 / 0.6)"), grad("#ffffff", "#ffe890 45%", "#e8a020")),
+    rim: "#1a0e02",
+    side: ["#4a2e1a", "#120a04"],
+    glow: "rgb(255 220 120 / 0.6)",
+  },
+  // Pastore: the crib craftsman, magenta threads on painted wood.
+  P403: {
+    font: "elegant",
+    fill: layers(veins("rgb(255 60 180 / 0.65)"), grad("#fff0e0", "#c88a5a 50%", "#6a3a1a")),
+    rim: "#140804",
+    side: ["#3a5a7a", "#0a1218"],
+    line: "#ff3cb4",
+  },
+  // Comparsa: the extra with no face of her own, grey with stolen colours.
+  P404: {
+    font: "anton",
+    fill: grad("#e0e0e4", "#9a9aa2 50%", "#5a5a62"),
+    rim: "#101014",
+    side: ["#3a3a44", "#0c0c10"],
+    split: ["rgb(255 80 200 / 0.5)", "rgb(80 220 255 / 0.5)"],
+  },
+  // Mattone: the Ruocco father with the steel arm.
+  P405: {
+    font: "block",
+    fill: layers(stripes("rgb(255 255 255 / 0.25)", 120, 0.05), metal("#ffffff", "#a8b0bc", "#5a6270", "#404854", "#14181e")),
+    rim: "#05070a",
+    side: ["#2a4a7a", "#060c18"],
+    depth: 13,
+  },
+  // Rischio: the risk man, dark suit and the disaster already seen.
+  P406: {
+    font: "slab",
+    fill: layers(scanlines("rgb(255 40 180 / 0.35)"), grad("#8a8a94", "#3a3a44 50%", "#14141a")),
+    rim: "#ff2aa8",
+    side: ["#1a1a22", "#000000"],
+    glow: "rgb(255 40 170 / 0.35)",
+  },
+  // Malocchio: the old woman in black, a red thread and the evil eye.
+  P407: {
+    font: "gothic",
+    fill: layers(stitches("rgb(220 20 40 / 0.75)"), grad("#3a3a40", "#141418 50%", "#000000")),
+    rim: "#e81a2a",
+    side: ["#4a040a", "#0a0002"],
+  },
+  // Basalto: the man of basalt with magma in his cracks, hot coals rising.
+  P408: {
+    font: "block",
+    fill: layers(cracks("rgb(255 120 20 / 0.95)"), grad("#5a5a62", "#2a2a30 50%", "#0a0a0e")),
+    rim: "#ff6a0a",
+    side: ["#3a1a0a", "#0a0402"],
+    glow: "rgb(255 110 20 / 0.55)",
+    depth: 12,
+  },
+  // Ricambio: the brute of spare parts, sparks between the bolts.
+  P409: {
+    font: "stencil",
+    fill: layers(circuit("rgb(255 60 200 / 0.75)"), metal("#e8eef4", "#9aa4b0", "#5a6470", "#3a424e", "#101418")),
+    rim: "#00e0ff",
+    side: ["#4a3a10", "#100c02"],
+    split: ["rgb(255 60 200 / 0.4)", "rgb(40 220 255 / 0.4)"],
+  },
+  // Moviola: the grandmother who rewinds, film frames glitching.
+  P410: {
+    font: "pixel",
+    fill: layers(blueprint("rgb(0 0 0 / 0.45)"), grad("#f4f0e8", "#b8b0a0 50%", "#3a3630")),
+    rim: "#0a0a0a",
+    side: ["#2a2a2e", "#000000"],
+    split: ["rgb(255 40 180 / 0.65)", "rgb(40 230 255 / 0.65)"],
+  },
+  // Sonnambula: the sleeping girl's dream body, pale blue in a breathing aura.
+  P411: {
+    font: "elegant",
+    fill: grad("#ffffff", "#c8e8ff 50%", "#7aa8e0"),
+    rim: "#0a1a3a",
+    side: ["#a8b8e8", "#1a2a5a"],
+    glow: "rgb(180 220 255 / 0.7)",
+  },
 };
 
 const FACTION_LOOK: Record<string, Pick<NameStyle, "fill" | "side">> = {

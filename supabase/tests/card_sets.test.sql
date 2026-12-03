@@ -12,18 +12,20 @@ insert into auth.users (id, aud, role, email, raw_user_meta_data, created_at, up
   ('00000000-0000-4000-8000-0000000006c2', 'authenticated', 'authenticated', 'sets-player@example.test',
    '{"full_name": "Sets Player"}', now(), now());
 
--- Every character has its expansion; the fifteen batches, from Delta to Omega.
+-- Every character has its expansion; the sixteen batches, from Delta to Omega.
 do $$
 begin
   assert not exists (
     select 1 from public.card_definitions d where d.code ~ '^P[0-9]+$' and d.set_code is null
   ), 'a character without an expansion: give the new batch its card_sets row';
-  assert (select count(*) from public.card_sets) >= 15, 'fifteen expansions';
+  assert (select count(*) from public.card_sets) >= 16, 'sixteen expansions';
   assert (select d.set_code from public.card_definitions d where d.code = 'P001') = 'origini', 'P001';
   assert (select d.set_code from public.card_definitions d where d.code = 'P060') = 'nuova_megara', 'P060';
   assert (select d.set_code from public.card_definitions d where d.code = 'P061') = 'nuovi_volti', 'P061';
   assert (select d.set_code from public.card_definitions d where d.code = 'P351') = 'segnati', 'P351';
   assert (select count(*) from public.card_definitions d where d.set_code = 'segnati') = 60, 'sixty Segnati';
+  assert (select d.set_code from public.card_definitions d where d.code = 'P411') = 'nuove_leve', 'P411';
+  assert (select count(*) from public.card_definitions d where d.set_code = 'nuove_leve') = 60, 'sixty Nuove leve';
   assert (select count(distinct d.rarity_code) from public.card_definitions d where d.set_code = 'compendio_3') >= 4,
     'an expansion spans the rarities';
   assert public.config_int('events.max_tiers') = 15, 'fifteen targets';

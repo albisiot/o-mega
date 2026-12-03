@@ -1,6 +1,7 @@
 -- Test for 20261120300000_rule_powers.sql: the twenty-two powers of 20 November 2026
 -- (second batch) in the catalog with their texts, each on one of the Segnati made for them
--- (20261122240000_segnati_characters.sql) but Vampiro, and what the server does for Fenice,
+-- (20261122240000_segnati_characters.sql) but Vampiro, then on free places among the Nuove leve
+-- (20261203120000_nuove_leve_characters.sql), and what the server does for Fenice,
 -- Imboscata and Segugio in a classic match. Runs inside a rolled-back transaction:
 --   npm run test:db
 
@@ -14,7 +15,7 @@ select set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-000000
 select public.bootstrap_player();
 reset role;
 
--- The catalog: names, tiers, texts; one Segnato each, Vampiro on none.
+-- The catalog: names, tiers, texts; one Segnato each, then the Nuove leve, Vampiro on none.
 do $$
 begin
   assert (
@@ -29,11 +30,22 @@ begin
     where power_code in ('calm', 'ambush', 'patience', 'hunter', 'rainbow', 'joker', 'gamble', 'wall', 'tracker', 'steady',
                          'rival_frost', 'single_force', 'abyss_next', 'duelist', 'upset', 'rival_all_or_nothing',
                          'rival_duel', 'rival_price', 'negative_self', 'vampire', 'thief', 'phoenix')
+      and code < 'P352'
   ) = '{"P311": "ambush", "P312": "wall", "P313": "patience", "P317": "hunter", "P323": "calm", "P324": "joker",
         "P328": "tracker", "P329": "rainbow", "P332": "gamble", "P334": "steady", "P340": "duelist", "P341": "abyss_next",
         "P342": "rival_frost", "P343": "rival_all_or_nothing", "P344": "rival_price", "P345": "rival_duel",
         "P346": "upset", "P348": "single_force", "P349": "phoenix", "P350": "thief", "P351": "negative_self"}'::jsonb,
     'one Segnato each, made for it; Vampiro waits';
+  assert (
+    select jsonb_object_agg(code, power_code order by code) from public.card_definitions
+    where power_code in ('calm', 'ambush', 'patience', 'hunter', 'rainbow', 'joker', 'gamble', 'wall', 'tracker', 'steady',
+                         'rival_frost', 'single_force', 'abyss_next', 'duelist', 'upset', 'rival_all_or_nothing',
+                         'rival_duel', 'rival_price', 'negative_self', 'vampire', 'thief', 'phoenix')
+      and code between 'P352' and 'P411'
+  ) = '{"P371": "patience", "P374": "gamble", "P376": "hunter", "P377": "patience", "P378": "wall", "P379": "calm", "P381": "tracker", "P383": "gamble", "P385": "wall", "P386": "steady", "P387": "patience", "P388": "calm", "P389": "joker", "P390": "steady", "P392": "joker", "P394": "ambush", "P396": "ambush", "P397": "rainbow", "P398": "hunter", "P399": "tracker", "P400": "rival_all_or_nothing", "P401": "upset", "P402": "single_force", "P403": "rival_duel", "P404": "upset", "P405": "duelist", "P408": "rival_frost", "P409": "phoenix", "P410": "phoenix", "P411": "abyss_next"}'::jsonb,
+    'the Nuove leve on free places, one per faction; Vampiro still waits';
+  assert (select power_params from public.card_definitions where code = 'P371') = '{"bonus": 1, "max": 3}'::jsonb,
+    'Pazienza up to +3 on Treccia, a new number';
   assert (select power_params from public.card_definitions where code = 'P324') = '{"max_gain": 3}'::jsonb,
     'Jolly up to +3, inside the strength band (POWERS-BACKLOG.md)';
 
@@ -51,7 +63,6 @@ end $$;
 do $$
 declare
   v_user uuid := '00000000-0000-4000-8000-0000000000fb';
-  v_plinth public.card_definitions := (select d from public.card_definitions d where d.code = 'P112');
   v_phoenix uuid;
   v_tracker uuid;
   v_ambush uuid;
@@ -64,15 +75,11 @@ declare
   v_play jsonb := jsonb_build_object('base', 5, 'bonus', 0, 'score', 5, 'highest', 5, 'auto_played', false);
   v_card jsonb;
 begin
-  -- Villains: Favilla (Fenice), Brusio (Segugio) and Filigrana (Imboscata) hold the heroes'
-  -- places, and an exact power goes on one card per faction.
-  insert into public.card_definitions (code, name, faction, rarity_code, stats, power_code, power_params) values
-    ('TEST_PHX', 'Fenice', 'villains', v_plinth.rarity_code, v_plinth.stats, 'phoenix', '{}'),
-    ('TEST_TRK', 'Segugio', 'villains', v_plinth.rarity_code, v_plinth.stats, 'tracker', '{}'),
-    ('TEST_AMB', 'Imboscata', 'villains', v_plinth.rarity_code, v_plinth.stats, 'ambush', '{}');
-  v_phoenix := (select id from public.card_definitions where code = 'TEST_PHX');
-  v_tracker := (select id from public.card_definitions where code = 'TEST_TRK');
-  v_ambush := (select id from public.card_definitions where code = 'TEST_AMB');
+  -- Since the Nuove leve, Fenice, Segugio and Imboscata are on a card of every faction (an exact
+  -- power goes on one card per faction): the real Favilla, Brusio and Filigrana play.
+  v_phoenix := (select id from public.card_definitions where code = 'P349');
+  v_tracker := (select id from public.card_definitions where code = 'P328');
+  v_ambush := (select id from public.card_definitions where code = 'P311');
 
   insert into public.card_instances (definition_id, owner_id, acquired_via)
   select d, v_user, 'pack' from unnest(array[v_phoenix, v_tracker]) as d;
