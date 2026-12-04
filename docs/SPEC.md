@@ -432,7 +432,7 @@ C'è anche una versione settimanale, più dura e con la sua classifica: l'**Emer
 
 ### 5.11 Storia
 
-Capitoli di missioni da giocare da soli contro gli avversari di Nuova Megara. Sei capitoli formano la Stagione 1, *Il Rintocco*; la Stagione 2, *La marea*, scritta in `docs/STORY.md` §6, è completa: i suoi sei capitoli sono nel database. La Stagione 3, *La montagna*, scritta in §7, è completa: i suoi sei capitoli sono nel database. La trama dei capitoli è in `docs/STORY.md`; i testi nel database restano **segnaposto** finché non vengono riscritti su quella base.
+Capitoli di missioni da giocare da soli contro gli avversari di Nuova Megara. Sei capitoli formano la Stagione 1, *Il Rintocco*; la Stagione 2, *La marea*, scritta in `docs/STORY.md` §6, è completa: i suoi sei capitoli sono nel database. La Stagione 3, *La montagna*, scritta in §7, è completa: i suoi sei capitoli sono nel database. La Stagione 4, *Lo strappo*, è scritta in §8 (capitoli 19-24) ed è ancora da costruire nel database. La trama dei capitoli è in `docs/STORY.md`; i testi nel database restano **segnaposto** finché non vengono riscritti su quella base.
 
 - **Missione:** una partita contro un bot con squadra, 5 Minacce e modificatori scelti a mano (`story_missions`), non sorteggiati. Il giocatore vede in anticipo solo i livelli, come in ogni partita. Le regole sono quelle di §5. Una missione con una Minaccia di un luogo ne tiene sempre la regola, qualunque modificatore scelga.
 - **Ordine:** la prima missione è aperta; ogni altra si apre completando quella prima, anche tra un capitolo e l'altro.
