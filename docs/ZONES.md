@@ -1,6 +1,6 @@
 # Modalità a zone (tre quartieri) — progetto
 
-*Nome provvisorio. In progettazione (fase 0): non è ancora giocabile. Solo motore, dati di prova e simulatore; database, Edge Function e schermate arrivano nella fase 1.*
+*Nome provvisorio («Quartieri» nel menu). Fase 1 pronta sul branch (5 dicembre 2026): partite contro il bot decise dal server, ma la modalità parte **spenta** («Prossimamente») e la migrazione e la Edge Function vanno ancora applicate e pubblicate.*
 
 ## Da dove viene
 
@@ -44,20 +44,22 @@ Fasce di Costo per rarità e Presenza di partenza, **dopo la correzione del 30 n
 
 Dentro la fascia costano di più i personaggi più fisici (somma di Forza, Velocità e Resistenza); un effetto da inizio partita toglie 1 al Costo, uno da fine partita lo aggiunge. Gli effetti forti tolgono da 1 a 3 punti di Presenza (Alfa e Omega), le Beta al massimo 2, le Gamma niente.
 
-Costi nel catalogo: 89 carte da 1, 83 da 2, 97 da 3, 66 da 4, 16 da 5; nessuna da 6 (la proposta prima della correzione: 70, 76, 89, 60, 40, 16).
+Costi nel catalogo (411 personaggi, con le Nuove leve): 102 carte da 1, 99 da 2, 111 da 3, 81 da 4, 18 da 5; nessuna da 6. Prima delle Nuove leve: 89, 83, 97, 66, 16 (la proposta prima della correzione: 70, 76, 89, 60, 40, 16).
+
+**Nuove leve (P352-P411, 5 dicembre 2026):** stesse fasce; dentro la fascia il Costo segue il percentile di Corpo del personaggio fra le carte già esistenti della sua rarità. Le 19 Delta (P352-P370) non hanno effetto. Provata e **non** applicata: le Delta da 1 di Costo a Presenza 4 (dentro le Delta da 43,8% a 48,4%, ma nei mazzi misti le Delta superavano le Gamma); l'utente ha deciso di lasciarle come sono.
 
 ## Effetti
 
-238 effetti, uno per ogni Gamma, Beta, Alfa e Omega. Dati e testi: `packages/game-engine/src/zones-cards.ts` (Costo, Presenza, momento, tipo, testo); comportamento: `zones-effects-*.ts`, una funzione per carta, chiave = codice della carta.
+279 effetti, uno per ogni Gamma, Beta, Alfa e Omega (238 + 41 delle Nuove leve, in `zones-effects-nuove-leve.ts`). Dati e testi: `packages/game-engine/src/zones-cards.ts` (Costo, Presenza, momento, tipo, testo); comportamento: `zones-effects-*.ts`, una funzione per carta, chiave = codice della carta. Nel gioco valgono i numeri della tabella `zone_cards` (vedi Fase 1); quelli del file sono la proposta di partenza e il simulatore.
 
 | Tipo | Carte | Tipo | Carte |
 |---|---|---|---|
-| Rinforzo | 79 | Regola di quartiere | 11 |
-| Indebolire | 26 | Silenzio | 9 |
-| Spostare | 21 | Aiuti (pedine) | 8 |
-| Mondo O-MEGA | 20 | Mano | 7 |
-| Informazione | 19 | Energia/Carica, Ritorno, Eliminare, Copia | 6 ciascuno |
-| Protezione | 14 | | |
+| Rinforzo | 91 | Regola di quartiere | 12 |
+| Indebolire | 35 | Silenzio | 10 |
+| Spostare | 27 | Ritorno | 9 |
+| Mondo O-MEGA | 23 | Aiuti (pedine), Mano, Copia | 8 ciascuno |
+| Informazione | 19 | Eliminare | 7 |
+| Protezione | 16 | Energia/Carica | 6 |
 
 **Termini dei testi:**
 - **Famiglia di una carta:** la famiglia (Corpo, Mente, Potere, Mestiere) con la somma più alta delle sue tre abilità; a parità, la prima in quest'ordine.
@@ -66,7 +68,7 @@ Costi nel catalogo: 89 carte da 1, 83 da 2, 97 da 3, 66 da 4, 16 da 5; nessuna d
 - **Più forte / più debole:** con più / meno Presenza in quel momento; a parità, la prima giocata.
 - **«Se stai vincendo»:** guardando la Presenza senza gli effetti «Sempre» (così due effetti «Sempre» non si inseguono).
 
-**Fase 0:** le scelte dentro gli effetti («scegli una carta») le fa il motore con una regola fissa (di solito la più utile a chi gioca); gli effetti di sola informazione (guardare carte) nel simulatore non cambiano niente: valgono solo per le persone.
+**Fasi 0 e 1:** le scelte dentro gli effetti («scegli una carta») le fa il motore con una regola fissa (di solito la più utile a chi gioca); gli effetti di sola informazione (guardare carte) nel simulatore non cambiano niente: valgono solo per le persone.
 
 ## Simulatore
 
@@ -121,6 +123,17 @@ Prime simulazioni, 30 novembre 2026, con i numeri prima della correzione (seme 1
 ## Fasi
 
 0. **Decisioni e simulatore** (questo file).
-1. MVP contro il bot: database (`zone_cost`, `zone_presence` sulle carte, modificabili nell'EDITOR), Edge Function, schermata a 3 colonne su iPhone, modalità spenta («Prossimamente») in `mode_availability`.
+1. **MVP contro il bot** (fatto sul branch, vedi sotto).
 2. Bot a quattro livelli, tavole a fumetto e mappa, amichevole online.
 3. Classificata, obiettivi, eventi; eventuale posta.
+
+## Fase 1: com'è fatta
+
+- **Valori nel database:** tabella `zone_cards` (una riga per personaggio: `cost` 0-9, `presence` 0-30), non colonne di `card_definitions`, così la modalità non tocca il catalogo. Leggibile da tutti; la cambia solo `admin_save_zone_card` (admin, controlla gli intervalli) da **EDITOR → Quartieri** (`/gestione-zone`). Un personaggio senza riga non entra nel mazzo. Le regole (`zones.*`) sono in `game_config`, uguali a `balance.ts`.
+- **Server autoritativo:** Edge Function `match`, azioni `zones_start`, `zones_play`, `zones_state`. Come nello Scontro, la tabella `zone_matches` tiene la preparazione (Minacce, mazzi), un seme nascosto e le giocate del giocatore turno per turno; a ogni chiamata il server rigioca la partita col motore e manda solo ciò che il giocatore può vedere (mano propria, Minacce scoperte, carte giocate). Le giocate del bot nascono dal seme. Le scritture passano da funzioni `security definer` solo per il servizio (`zone_create`, `zone_record`); il client può solo `zone_active` e `zone_abandon`. Un turno già giocato o fuori ordine è rifiutato (`zone_stale`).
+- **Mazzo:** 12 personaggi diversi della collezione (il server controlla che siano del giocatore); quello del bot ha la stessa rarità carta per carta, pescata fra i personaggi dei pacchetti. «Mazzo automatico» sceglie i più rari e forti con una curva di Costo 2-3-3-2-2. L'ultimo mazzo resta sul dispositivo.
+- **Schermata:** tre colonne (bot in alto, Minaccia e totali al centro, giocatore in basso), mano e «Fine turno»; registro del turno con i nomi; esito in pagina. Prove fisse in `/prova-zone` (solo `next dev`), controllate da `npm run test:layout`.
+- **Spenta:** riga `zones` in `mode_availability` con «Prossimamente»; il trigger `guard_mode_start` rifiuta le partite finché un admin non la accende (EDITOR → Modalità di gioco).
+- **Niente posta:** nessuna carta, moneta o Fama in palio; nessuna ricompensa.
+- **Non ancora:** il timer di 25 secondi non è applicato contro il bot; scelte negli effetti automatiche; nessuna animazione di rivelazione.
+- **Da fare prima di provarla dal vivo:** applicare la migrazione `20261205100000_zones_mode.sql` e pubblicare la funzione (`npm run functions:deploy`), poi accenderla da EDITOR → Modalità di gioco (non c'è uno stato «solo admin»: accesa vale per tutti).
