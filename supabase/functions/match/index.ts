@@ -101,6 +101,22 @@ import {
   type CombatTactics,
   type CombatTargetPriority,
 } from "../_shared/game-engine/index.ts";
+import {
+  ZONE_EFFECTS,
+  drawZoneBotDeck,
+  drawZoneThreats,
+  parseZonePlays,
+  playZoneTurn,
+  replayZoneMatch,
+  startZoneMatch,
+  zoneView,
+  type ZoneDeckCard,
+  type ZoneMatch,
+  type ZoneMatchSetup,
+  type ZonePlay,
+  type ZoneRules,
+  type ZoneThreatOption,
+} from "../_shared/game-engine/index.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -182,6 +198,12 @@ const CLIENT_ERRORS = new Set([
   "combat_no_defense",
   "combat_offer_gone",
   "combat_no_refresh",
+  // Modalità a zone (docs/ZONES.md)
+  "zone_not_found",
+  "zone_finished",
+  "zone_stale",
+  "zone_no_values",
+  "zone_illegal_play",
 ]);
 
 class GameError extends Error {}
@@ -2024,12 +2046,12 @@ type CombatRow = {
 let combatCache: { loaded: CombatLoaded; at: number } | null = null;
 const COMBAT_SLOTS_SENT: CombatSlot[] = ["base", "special", "supreme"];
 
-/** The game_config keys combat.* as the engine's numbers: "combat.per_point.res" → { perPoint: { res } }. */
-function combatNumbers(rows: { key: string; value: unknown }[]): Record<string, unknown> {
+/** The game_config keys combat.* (or another prefix) as the engine's numbers: "combat.per_point.res" → { perPoint: { res } }. */
+function combatNumbers(rows: { key: string; value: unknown }[], prefix = "combat."): Record<string, unknown> {
   const root: Record<string, unknown> = {};
   for (const row of rows) {
-    if (!row.key.startsWith("combat.")) continue;
-    const path = row.key.slice("combat.".length).split(".").map((part) => part.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase()));
+    if (!row.key.startsWith(prefix)) continue;
+    const path = row.key.slice(prefix.length).split(".").map((part) => part.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase()));
     let node = root;
     for (const part of path.slice(0, -1)) node = (node[part] ??= {}) as Record<string, unknown>;
     node[path[path.length - 1]] = Number(row.value);
@@ -2369,6 +2391,159 @@ async function combatStateFor(userId: string, body: Record<string, unknown>) {
 }
 
 // ---------------------------------------------------------------------------
+// Modalità a zone (docs/ZONES.md), phase 1: matches against the bot. The table keeps the setup, the
+// hidden seed and the player's plays of every turn; each call replays the match with the engine,
+// plays the new turn (the bot's plays follow from the seed) and stores the player's plays through
+// zone_record, which checks the order of the turns.
+// ---------------------------------------------------------------------------
+
+type ZoneLoaded = {
+  rules: ZoneRules;
+  families: AbilityFamilies;
+  /** Every active character with its Costo and Presenza in this mode, by definition id. */
+  cards: Map<string, ZoneDeckCard>;
+  /** The characters the bot may field: those packs can give, as for every other bot. */
+  botPool: ZoneDeckCard[];
+  /** The threats of Nuova Megara (not rare), with their district. */
+  threats: ZoneThreatOption[];
+};
+
+type ZoneRow = { id: string; user_id: string; status: string; setup: ZoneMatchSetup; seed: number; turns: ZonePlay[][] };
+
+let zoneCache: { loaded: ZoneLoaded; at: number } | null = null;
+
+async function loadZones(): Promise<ZoneLoaded> {
+  if (zoneCache && Date.now() - zoneCache.at < 60_000) return zoneCache.loaded;
+  const [config, abilities, rarities, values, threats] = await Promise.all([
+    admin.from("game_config").select("key, value").like("key", "zones.%"),
+    admin.from("ability_definitions").select("code, family"),
+    admin.from("rarity_definitions").select("code, rank"),
+    admin.from("zone_cards").select("cost, presence, card_definitions(id, code, faction, rarity_code, stats, is_active, in_packs, unlock_level)"),
+    admin.from("threat_definitions").select("id, level, required_abilities, region, rarity_code, is_active, district"),
+  ]);
+  const n = combatNumbers(check(config), "zones.") as Partial<Omit<ZoneRules, "affinity">> & { affinity?: Partial<ZoneRules["affinity"]> };
+  const rules: ZoneRules = {
+    turns: n.turns ?? NaN,
+    zones: n.zones ?? NaN,
+    slots: n.slots ?? NaN,
+    deckSize: n.deckSize ?? NaN,
+    startingHand: n.startingHand ?? NaN,
+    handLimit: n.handLimit ?? NaN,
+    affinity: { min: n.affinity?.min ?? NaN, perAbility: n.affinity?.perAbility ?? NaN, max: n.affinity?.max ?? NaN },
+  };
+  if (![rules.turns, rules.zones, rules.slots, rules.deckSize, rules.startingHand, rules.handLimit, rules.affinity.min, rules.affinity.perAbility, rules.affinity.max].every(Number.isFinite)) {
+    throw new Error("zones rules: missing game_config keys");
+  }
+  const ranks = new Map((check(rarities) as { code: string; rank: number }[]).map((r) => [r.code, r.rank]));
+  const cards = new Map<string, ZoneDeckCard>();
+  const botPool: ZoneDeckCard[] = [];
+  type ValueRow = {
+    cost: number;
+    presence: number;
+    card_definitions: { id: string; code: string; faction: string; rarity_code: string; stats: Record<string, number>; is_active: boolean; in_packs: boolean; unlock_level: number | null } | null;
+  };
+  for (const row of check(values) as unknown as ValueRow[]) {
+    const d = row.card_definitions;
+    if (!d || !d.is_active) continue;
+    const card: ZoneDeckCard = { definitionId: d.id, code: d.code, faction: d.faction, rarityRank: ranks.get(d.rarity_code) ?? 1, stats: d.stats, cost: row.cost, presence: row.presence };
+    cards.set(d.id, card);
+    if (d.in_packs && d.unlock_level === null) botPool.push(card);
+  }
+  const loaded: ZoneLoaded = {
+    rules,
+    families: Object.fromEntries(check(abilities).map((a) => [a.code, a.family])),
+    cards,
+    botPool,
+    threats: (check(threats) as { id: string; level: number; required_abilities: string[]; region: string; rarity_code: string | null; is_active: boolean; district: string | null }[])
+      .filter((t) => t.is_active && t.region === "megara" && !t.rarity_code)
+      .map((t) => ({ id: t.id, level: t.level, abilities: t.required_abilities, district: t.district })),
+  };
+  zoneCache = { loaded, at: Date.now() };
+  return loaded;
+}
+
+async function loadZoneRow(userId: string, matchId: unknown): Promise<ZoneRow> {
+  if (typeof matchId !== "string") throw new GameError("invalid_request");
+  const { data, error } = await admin.from("zone_matches").select("id, user_id, status, setup, seed, turns").eq("id", matchId).eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new GameError("zone_not_found");
+  return data as ZoneRow;
+}
+
+function zoneReply(matchId: string, status: string, match: ZoneMatch, lastTurn: Parameters<typeof zoneView>[1]) {
+  return { match_id: matchId, status, view: zoneView(match, lastTurn) };
+}
+
+/** A new match: the player's twelve cards, twelve characters of the bot of the same rarities, three threats, a hidden seed. */
+async function startZones(userId: string, body: Record<string, unknown>) {
+  const cards = cardIds(body.card_instance_ids);
+  const loaded = await loadZones();
+  if (cards.length !== loaded.rules.deckSize) throw new GameError("invalid_team_size");
+  const instances = check(await admin.from("card_instances").select("id, definition_id, owner_id").in("id", cards));
+  const definitionOf = new Map(instances.filter((i) => i.owner_id === userId).map((i) => [i.id as string, i.definition_id as string]));
+  const deckA = cards.map((id) => {
+    const definitionId = definitionOf.get(id);
+    if (!definitionId) throw new GameError("card_not_owned");
+    const card = loaded.cards.get(definitionId);
+    if (!card) throw new GameError("zone_no_values");
+    return card;
+  });
+  if (new Set(deckA.map((c) => c.code)).size !== deckA.length) throw new GameError("duplicate_character");
+  const { threats, spare } = drawZoneThreats(rng, loaded.threats, loaded.rules.zones);
+  const setup: ZoneMatchSetup = {
+    rules: loaded.rules,
+    threats,
+    spareThreats: spare,
+    families: loaded.families,
+    decks: { a: deckA, b: drawZoneBotDeck(rng, loaded.botPool, deckA) },
+  };
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const match = startZoneMatch(setup, seed, ZONE_EFFECTS);
+  const id = check(await admin.rpc("zone_create", { p_user: userId, p_card_instance_ids: cards, p_setup: setup, p_seed: seed })) as string;
+  return zoneReply(id, "active", match, []);
+}
+
+/** The player's plays of the turn under way; the bot plays, the turn is revealed, the next one starts. */
+async function playZones(userId: string, body: Record<string, unknown>) {
+  const row = await loadZoneRow(userId, body.match_id);
+  if (row.status !== "active") throw new GameError("zone_finished");
+  if (body.turn !== row.turns.length + 1) throw new GameError("zone_stale");
+  let plays: ZonePlay[];
+  try {
+    plays = parseZonePlays(body.plays, row.setup.rules.handLimit);
+  } catch {
+    throw new GameError("invalid_request");
+  }
+  const { match } = replayZoneMatch(row.setup, Number(row.seed), row.turns, ZONE_EFFECTS);
+  let lastTurn: ReturnType<typeof playZoneTurn>;
+  try {
+    lastTurn = playZoneTurn(match, plays);
+  } catch {
+    throw new GameError("zone_illegal_play");
+  }
+  const view = zoneView(match, lastTurn);
+  const result = view.result ? { winner: view.result.winner ?? "draw", leaders: view.result.leaders, totals: view.result.totals } : null;
+  const recorded = check(
+    await admin.rpc("zone_record", { p_match: row.id, p_user: userId, p_from: row.turns.length, p_plays: plays, p_result: result }),
+  ) as { status: string };
+  return { match_id: row.id, status: recorded.status, view };
+}
+
+/** The player's match under way (or the one named), as they left it. */
+async function zoneStateFor(userId: string, body: Record<string, unknown>) {
+  let matchId = body.match_id;
+  if (matchId === undefined || matchId === null) {
+    const { data, error } = await admin.from("zone_matches").select("id").eq("user_id", userId).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { match_id: null };
+    matchId = data.id;
+  }
+  const row = await loadZoneRow(userId, matchId);
+  const { match, lastTurn } = replayZoneMatch(row.setup, Number(row.seed), row.turns, ZONE_EFFECTS);
+  return zoneReply(row.id, row.status, match, lastTurn);
+}
+
+// ---------------------------------------------------------------------------
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -2448,6 +2623,12 @@ Deno.serve(async (req) => {
         return json(await startArena(userId, body));
       case "combat_state":
         return json(await combatStateFor(userId, body));
+      case "zones_start":
+        return json(await startZones(userId, body));
+      case "zones_play":
+        return json(await playZones(userId, body));
+      case "zones_state":
+        return json(await zoneStateFor(userId, body));
       default:
         throw new GameError("invalid_request");
     }
