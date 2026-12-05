@@ -74,6 +74,13 @@ export const ADMIN_TOOLS: AdminTool[] = [
     icon: "M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4",
   },
   {
+    href: "/gestione-zone",
+    name: "Quartieri",
+    description: "Costo e Presenza dei personaggi nella modalità a zone",
+    group: "contents",
+    icon: "M3 5h5v14H3zM9.5 5h5v14h-5zM16 5h5v14h-5z",
+  },
+  {
     href: "/gestione-codici",
     name: "Codici bonus",
     description: "Codici da riscattare",

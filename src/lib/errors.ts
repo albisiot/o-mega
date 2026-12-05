@@ -249,6 +249,12 @@ const SERVER_ERROR_MESSAGES: Record<string, string> = {
   combat_not_your_turn: "Non è il tuo turno.",
   combat_illegal_action: "Questa mossa non si può fare ora.",
   combat_locked: "Uno dei personaggi non ha ancora sbloccato il suo kit dello Scontro.",
+  // Modalità a zone (docs/ZONES.md)
+  zone_not_found: "Questa partita non c'è più.",
+  zone_finished: "La partita è già finita.",
+  zone_stale: "La partita è andata avanti su un altro schermo: ricarica la pagina.",
+  zone_no_values: "Uno dei personaggi non ha ancora Costo e Presenza per i Quartieri.",
+  zone_illegal_play: "Una delle carte non si può giocare lì: riprova.",
   invalid_combat_unlock: "Controlla i valori: un modo, cosa contare e un numero di partite da 1 a 10000.",
   invalid_mode_state: "Scegli: sempre attiva, da data a data, o spenta.",
   invalid_mode_window: "Metti l'inizio e la fine, con la fine dopo l'inizio.",

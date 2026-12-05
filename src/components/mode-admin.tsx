@@ -40,6 +40,7 @@ const MODE_LOOKS: Record<GameModeKey, string> = {
   coop: "bg-comic-cyan",
   raid: "bg-comic-orange",
   combat: "bg-comic-yellow",
+  zones: "bg-comic-cyan",
 };
 
 const STATES: { key: ModeState; label: string }[] = [

@@ -21,7 +21,8 @@ export type GameModeKey =
   | "emergency_week"
   | "coop"
   | "raid"
-  | "combat";
+  | "combat"
+  | "zones";
 
 export type ModeState = "on" | "window" | "off";
 
@@ -56,6 +57,7 @@ export const GAME_MODES: { key: GameModeKey; name: string; detail: string; paren
   { key: "coop", name: "Operazioni", detail: "Stanze e coda pubblica" },
   { key: "raid", name: "Caccia grossa", detail: "Stanze contro un Boss" },
   { key: "combat", name: "Scontro a squadre", detail: "5 contro 5 contro il computer" },
+  { key: "zones", name: "Quartieri", detail: "Modalità a zone contro il bot" },
 ];
 
 /** Where a mode is now: `before`/`during`/`after` its period, or always `on`/`off`. */

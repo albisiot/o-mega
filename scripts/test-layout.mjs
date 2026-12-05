@@ -1,5 +1,6 @@
-// Layout check of the result pages: plays the fixed scenes of /prova-tavole and of /prova-scontro
-// (the Scontro a squadre, SPEC §5.19; pages that exist in `next dev` only) in Chrome, at a phone's
+// Layout check of the result pages: plays the fixed scenes of /prova-tavole, of /prova-scontro
+// (the Scontro a squadre, SPEC §5.19) and of /prova-zone (the modalità a zone, docs/ZONES.md;
+// pages that exist in `next dev` only) in Chrome, at a phone's
 // size and at a short phone's size, and reports any text that covers other text for half a second
 // or more while the page plays and once it is over. Short overlaps (a sound effect word stamping
 // in) are allowed. Each page lists its scenes in window.__SCENES and sets data-done when one is over.
@@ -28,6 +29,7 @@ const filter = process.argv[2] ?? "";
 const PAGES = [
   { path: "/prova-tavole/", prefix: "" },
   { path: "/prova-scontro/", prefix: "scontro:" },
+  { path: "/prova-zone/", prefix: "zone:" },
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

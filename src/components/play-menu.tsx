@@ -700,6 +700,24 @@ function CombatTile({ gate, unlocks, news }: { gate: Gate; unlocks: CombatUnlock
   );
 }
 
+/** Modalità a zone (docs/ZONES.md): six turns on three districts against the bot. */
+function ZonesTile({ gate }: { gate: Gate }) {
+  return (
+    <GateLink
+      href="/zone"
+      status={gate.status}
+      onClosed={gate.onClosed}
+      compact
+      low
+      label="Quartieri: tre quartieri contro il bot"
+      className="tile flex min-h-10 min-w-0 flex-col justify-center bg-comic-cyan px-2.5 py-1 text-black short:min-h-9"
+    >
+      <span className="block truncate font-display text-[15px] uppercase leading-5">Quartieri</span>
+      <span className="block truncate text-[12px] font-bold leading-4">3 zone</span>
+    </GateLink>
+  );
+}
+
 /**
  * The Story at the chapter the player is in, with the stars of the whole Story earned so far
  * («★ 15/180», locked missions counted too): the Story opens on its next mission.
@@ -974,12 +992,13 @@ export function PlayMenuView({
               <EmergencyTile today={emergency} gate={gate("emergency")} />
               <StoryTile chapters={story} disabled={blocked} gate={gate("story")} />
             </div>
-            {/* The week's Emergenza shares its row: with an Emergenza a tema, with «Insieme» (Operazioni, Caccia grossa) and with the Scontro a squadre. */}
+            {/* The week's Emergenza shares its row: with an Emergenza a tema, with «Insieme» (Operazioni, Caccia grossa), the Scontro a squadre and the Quartieri. */}
             <div className={TODAY_ROW}>
               <EmergencyWeekRow week={emergencyWeek} now={now} compact gate={gate("emergency_week")} />
               {themedEmergency && <EmergencyChallengeRow challenge={themedEmergency} gate={gate("emergency")} />}
               <TogetherTile coop={coop} raid={raid} gate={togetherGate} />
               <CombatTile gate={gate("combat")} unlocks={combatUnlocks} news={combatNews} />
+              <ZonesTile gate={gate("zones")} />
             </div>
 
             <ListTitle>Modalità</ListTitle>

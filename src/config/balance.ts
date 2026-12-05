@@ -337,9 +337,10 @@ export const balance = {
   },
 
   /**
-   * Modalità a zone (docs/ZONES.md), phase 0: three districts, a deck of twelve, six turns with
-   * as much Carica as the turn number, four places per side in each district. Tuned with
-   * scripts/simulate-zones.mts; not playable yet.
+   * Modalità a zone (docs/ZONES.md): three districts, a deck of twelve, six turns with as much
+   * Carica as the turn number, four places per side in each district. Tuned with
+   * scripts/simulate-zones.mts; since phase 1 the same values are in game_config (zones.*), read
+   * by the Edge Function match.
    */
   zones: {
     turns: 6,
@@ -350,7 +351,7 @@ export const balance = {
     handLimit: 7,
     /** +perAbility Presenza for every ability of the district's threat at `min` or more, at most `max`. */
     affinity: { min: 8, perAbility: 1, max: 3 },
-    /** Time to choose a turn's plays (phase 1). */
+    /** Time to choose a turn's plays: in game_config, not enforced against the bot yet. */
     turnTimerSeconds: 25,
   },
 

@@ -1,0 +1,167 @@
+// Modalità a zone (docs/ZONES.md), phase 1: what the page asks the server. The match is played on
+// the server (Edge Function "match", actions zones_*): the page sends the twelve cards, then the
+// plays of each turn, and shows the view it gets back. Costo and Presenza are read from zone_cards
+// (readable by everyone); the text of each card's effect is the engine's (ZONE_CARD_PROPOSALS).
+
+import { ZONE_CARD_PROPOSALS, type ZonePlay, type ZoneView } from "@o-mega/game-engine";
+import { withBasePath } from "@/lib/base-path";
+import { invokeFunction } from "@/lib/match";
+import { getSupabase } from "@/lib/supabase/client";
+
+type LooseClient = { from: (table: string) => { select: (columns: string) => PromiseLike<{ data: unknown; error: { message: string } | null }> } };
+
+/** A character as this mode shows it. */
+export type ZoneCardInfo = {
+  definitionId: string;
+  code: string;
+  name: string;
+  rarity: string;
+  faction: string;
+  cost: number;
+  presence: number;
+  /** The effect's text; null for the Delta (and for a character without one yet). */
+  effect: string | null;
+};
+
+/** One owned copy of a character with its values: what the player can put in the deck. */
+export type ZoneOwnedCard = ZoneCardInfo & { instanceId: string };
+
+/** A threat's name and district, to show it once it is revealed. */
+export type ZoneThreatInfo = { name: string; district: string | null };
+
+export type ZoneCatalog = { byCode: Map<string, ZoneCardInfo>; byDefinition: Map<string, ZoneCardInfo>; threats: Map<string, ZoneThreatInfo> };
+
+export async function fetchZoneCatalog(): Promise<ZoneCatalog> {
+  const client = getSupabase() as unknown as LooseClient;
+  const [values, threatRows] = await Promise.all([
+    client.from("zone_cards").select("definition_id, cost, presence, card_definitions(code, name, rarity_code, faction)"),
+    client.from("threat_definitions").select("id, name, district"),
+  ]);
+  const { data, error } = values;
+  if (error) throw new Error(error.message);
+  if (threatRows.error) throw new Error(threatRows.error.message);
+  const threats = new Map(((threatRows.data ?? []) as { id: string; name: string; district: string | null }[]).map((t) => [t.id, { name: t.name, district: t.district }]));
+  const rows = (data ?? []) as { definition_id: string; cost: number; presence: number; card_definitions: { code: string; name: string; rarity_code: string; faction: string } | null }[];
+  const byCode = new Map<string, ZoneCardInfo>();
+  const byDefinition = new Map<string, ZoneCardInfo>();
+  for (const row of rows) {
+    const d = row.card_definitions;
+    if (!d) continue;
+    const info: ZoneCardInfo = {
+      definitionId: row.definition_id,
+      code: d.code,
+      name: d.name,
+      rarity: d.rarity_code,
+      faction: d.faction,
+      cost: row.cost,
+      presence: row.presence,
+      effect: ZONE_CARD_PROPOSALS[d.code]?.text ?? null,
+    };
+    byCode.set(d.code, info);
+    byDefinition.set(row.definition_id, info);
+  }
+  return { byCode, byDefinition, threats };
+}
+
+/** One owned copy of each character that has its values in this mode. */
+export async function fetchZoneCards(catalog: ZoneCatalog): Promise<ZoneOwnedCard[]> {
+  const { data, error } = await getSupabase().from("card_instances").select("id, definition_id").order("acquired_at");
+  if (error) throw error;
+  const cards = new Map<string, ZoneOwnedCard>();
+  for (const row of (data ?? []) as { id: string; definition_id: string }[]) {
+    const info = catalog.byDefinition.get(row.definition_id);
+    if (!info || cards.has(row.definition_id)) continue;
+    cards.set(row.definition_id, { ...info, instanceId: row.id });
+  }
+  return [...cards.values()].sort((x, y) => x.cost - y.cost || x.code.localeCompare(y.code));
+}
+
+/** The server's answer: the match, how it stands for the player, and what they see. */
+export type ZoneUpdate = { matchId: string; status: "active" | "won" | "lost" | "draw" | "abandoned"; view: ZoneView };
+
+type ServerReply = { match_id: string | null; status?: ZoneUpdate["status"]; view?: ZoneView };
+
+function updateOf(reply: ServerReply): ZoneUpdate {
+  if (!reply.match_id || !reply.view || !reply.status) throw new Error("invalid_request");
+  return { matchId: reply.match_id, status: reply.status, view: reply.view };
+}
+
+export async function startZoneMatch(cardInstanceIds: string[]): Promise<ZoneUpdate> {
+  return updateOf(await invokeFunction<ServerReply>({ action: "zones_start", card_instance_ids: cardInstanceIds }));
+}
+
+export async function playZoneTurn(matchId: string, turn: number, plays: ZonePlay[]): Promise<ZoneUpdate> {
+  return updateOf(await invokeFunction<ServerReply>({ action: "zones_play", match_id: matchId, turn, plays }));
+}
+
+/** The match under way, if any. */
+export async function fetchZoneMatch(): Promise<ZoneUpdate | null> {
+  const reply = await invokeFunction<ServerReply>({ action: "zones_state" });
+  return reply.match_id ? updateOf(reply) : null;
+}
+
+export async function abandonZoneMatch(matchId: string): Promise<boolean> {
+  const { data, error } = await getSupabase().rpc("zone_abandon" as never, { p_match: matchId } as never);
+  if (error) throw error;
+  return Boolean(data);
+}
+
+/** EDITOR → Modalità a zone: an admin changes a character's Costo and Presenza (admin_save_zone_card checks it). */
+export async function saveZoneCard(definitionId: string, cost: number, presence: number): Promise<void> {
+  const { error } = await getSupabase().rpc("admin_save_zone_card" as never, { p_definition: definitionId, p_cost: cost, p_presence: presence } as never);
+  if (error) throw error;
+}
+
+export function zoneArtUrl(code: string): string {
+  return withBasePath(`/cards/thumb/${code}.webp`);
+}
+
+/** A line of the engine's log in Italian for the player: codes as names, the sides as «Tu» and «Bot». */
+export function describeZoneLine(text: string, nameOf: (code: string) => string): string {
+  return text
+    .replace(/^a: /, "Tu: ")
+    .replace(/^b: /, "Bot: ")
+    .replace(/\bP\d{3}\b/g, (code) => nameOf(code));
+}
+
+const RARITY_RANK: Record<string, number> = { delta: 1, gamma: 2, beta: 3, alfa: 4, omega: 5 };
+
+/**
+ * A ready deck for a player who does not want to build one: the rarest and strongest characters
+ * with a spread of Costo (two or three of each from 1 to 5), then the best of the rest.
+ */
+export function autoZoneDeck(cards: ZoneOwnedCard[], size: number): ZoneOwnedCard[] {
+  const worth = (c: ZoneOwnedCard) => (RARITY_RANK[c.rarity] ?? 1) * 10 + c.presence - c.cost;
+  const ranked = [...cards].sort((x, y) => worth(y) - worth(x) || x.code.localeCompare(y.code));
+  const curve: Record<number, number> = { 1: 2, 2: 3, 3: 3, 4: 2, 5: 2 };
+  const deck: ZoneOwnedCard[] = [];
+  for (const card of ranked) {
+    const bucket = Math.min(5, Math.max(1, card.cost));
+    if (deck.length < size && curve[bucket] > 0) {
+      deck.push(card);
+      curve[bucket] -= 1;
+    }
+  }
+  for (const card of ranked) if (deck.length < size && !deck.includes(card)) deck.push(card);
+  return deck.sort((x, y) => x.cost - y.cost || x.code.localeCompare(y.code));
+}
+
+const DECK_KEY = "o-mega.zones.deck";
+
+/** The last deck played on this device (definition ids), to offer it again. */
+export function lastZoneDeck(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DECK_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function keepZoneDeck(definitionIds: string[]): void {
+  try {
+    localStorage.setItem(DECK_KEY, JSON.stringify(definitionIds));
+  } catch {
+    // Private mode: the deck is simply not remembered.
+  }
+}
