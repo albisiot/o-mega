@@ -15,7 +15,8 @@
 //   [--report rarity,cards,mixed,repeat] [--top 8] [--bonus gamma=1,beta=2,alfa=3,omega=4]
 //
 // --bonus adds Presenza to every card of a rarity, --cost adds to its Costo (at least 1), for this
-// run only (to try a change): --cost beta=-1,alfa=-1.
+// run only (to try a change): --cost beta=-1,alfa=-1. A rarity followed by a Costo limits the bonus
+// to the cards of that rarity and Costo: --bonus delta1=1.
 
 import { readFileSync } from "node:fs";
 import { balance } from "../src/config/balance.ts";
@@ -73,7 +74,11 @@ const NAMES: Record<string, string> = { delta: "Delta", gamma: "Gamma", beta: "B
 
 const CARDS: (ZoneCard & { rarity: string })[] = data.cards
   .filter((c) => c.active && ZONE_CARD_PROPOSALS[c.code])
-  .map((c) => ({ code: c.code, faction: c.faction, rarityRank: c.rank, rarity: c.rarity, stats: c.stats, cost: Math.max(1, ZONE_CARD_PROPOSALS[c.code].cost + (COST[c.rarity] ?? 0)), presence: ZONE_CARD_PROPOSALS[c.code].presence + (BONUS[c.rarity] ?? 0) }));
+  .map((c) => {
+    const cost = Math.max(1, ZONE_CARD_PROPOSALS[c.code].cost + (COST[c.rarity] ?? 0));
+    const presence = ZONE_CARD_PROPOSALS[c.code].presence + (BONUS[c.rarity] ?? 0) + (BONUS[`${c.rarity}${cost}`] ?? 0);
+    return { code: c.code, faction: c.faction, rarityRank: c.rank, rarity: c.rarity, stats: c.stats, cost, presence };
+  });
 const BY_RARITY = Object.fromEntries(RARITIES.map((r) => [r, CARDS.filter((c) => c.rarity === r)]));
 const THREATS: Threat[] = data.threats
   .filter((t) => t.active && t.region === "megara" && !t.rarity)
