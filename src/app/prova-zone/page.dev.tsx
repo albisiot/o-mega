@@ -10,8 +10,8 @@
 //   /prova-zone/?s=partita    turn 1 of a match, the deck already chosen
 //   /prova-zone/?s=meta       turn 4, the board half full (both sides played by the bot)
 //   /prova-zone/?s=fine       the end of a match played by the bot on both sides
-//   /prova-zone/?s=scelta     turn 6: Postilla asks which card to take 1 Presenza from
-//   /prova-zone/?s=coperte    turn 5: a covered card of the bot's, and what Bisque has shown
+//   /prova-zone/?s=scelta     turn 4: Postilla asks which card to take 1 Presenza from
+//   /prova-zone/?s=coperte    turn 6: covered cards of the bot's, and what the player has seen
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -175,8 +175,8 @@ const SCENES: Record<string, () => { deck: string[]; local: Local } | null> = {
   partita: () => ({ deck: FIRST_DECK, local: newMatch(FIRST_DECK, 7) }),
   meta: () => ({ deck: FIRST_DECK, local: autoplay(newMatch(FIRST_DECK, 7), 3) }),
   fine: () => ({ deck: FIRST_DECK, local: autoplay(newMatch(FIRST_DECK, 7), 6) }),
-  scelta: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 2), 6, true) }),
-  coperte: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 10, COVERING_BOT), 4) }),
+  scelta: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 1), 6, true) }),
+  coperte: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 2, COVERING_BOT), 5) }),
 };
 
 function Scene() {

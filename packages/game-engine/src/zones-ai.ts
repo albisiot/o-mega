@@ -2,6 +2,9 @@
 // choices inside the effects ("choose a card": the engine picks the best for the card's owner,
 // unless a person plays that side: then ZoneGame.decide asks them). Greedy: try every card in
 // every district, keep the play that improves the board most, repeat while there is Carica.
+// The computer reads the board as its side sees it: an opposing covered card counts as an
+// average card, a threat it peeked counts as revealed, and the opposing cards it has seen in
+// hand (ZoneState.seen) are the plays it expects from the opponent this turn.
 
 import { otherSide } from "./match.ts";
 import { mulberry32, type Rng } from "./rng.ts";
@@ -9,7 +12,9 @@ import type { Side } from "./types.ts";
 import {
   cloneZoneGame,
   computeBoard,
+  effectOf,
   freeSlots,
+  isHiddenFrom,
   resolveZoneTurn,
   unitsIn,
   zonePlayCost,
@@ -19,19 +24,71 @@ import {
   type ZoneUnit,
 } from "./zones.ts";
 
-/** How good the board is for `side`: each district by its margin, the unrevealed ones a bit less. */
+/** What the computer reckons an opposing covered card is worth: about an average card. */
+const COVERED_GUESS = 4;
+
+/** The districts whose threat `side` has seen before it is revealed (peeked by its effects). */
+function peekedZones(g: ZoneGame, side: Side): number[] {
+  const zones = new Set<number>();
+  for (const i of g.s.seen[side]) if (i.kind === "threat" && !g.s.districts[i.zone].revealed) zones.add(i.zone);
+  return [...zones];
+}
+
+/**
+ * How good the board is for `side`, as `side` sees it: each district by its margin, the
+ * unrevealed ones a bit less unless `side` has peeked their threat (then they count as revealed:
+ * it knows what they ask). An opposing card covered for `side` counts COVERED_GUESS, not its
+ * real Presenza.
+ */
 export function boardScore(g: ZoneGame, side: Side): number {
-  const board = computeBoard(g);
   const other = otherSide(side);
+  const peeked = peekedZones(g, side);
+  for (const z of peeked) g.s.districts[z].revealed = true;
+  let board;
+  try {
+    board = computeBoard(g);
+  } finally {
+    for (const z of peeked) g.s.districts[z].revealed = false;
+  }
+  const totals = board.totals.map((t) => ({ ...t }));
+  if (g.s.units.some((u) => u.side === other && effectOf(g, u)?.hides)) {
+    for (const u of g.s.units) {
+      if (u.side !== other || !isHiddenFrom(g, u, side)) continue;
+      totals[u.zone][other] += COVERED_GUESS - Math.max(0, board.presence.get(u.uid) ?? 0);
+    }
+  }
   let score = 0;
   let margin = 0;
-  board.totals.forEach((t, zone) => {
+  totals.forEach((t, zone) => {
     const m = t[side] - t[other];
     margin += m;
-    const weight = g.s.districts[zone].revealed ? 1 : 0.8;
+    const weight = g.s.districts[zone].revealed || peeked.includes(zone) ? 1 : 0.8;
     score += weight * Math.tanh(m / 4);
   });
   return score + 0.01 * margin;
+}
+
+/** The codes of the opposing cards `side` has seen in hand, or seen coming (drawn, on top of the deck). */
+function seenOpposingCodes(g: ZoneGame, side: Side): Set<string> {
+  const codes = new Set<string>();
+  for (const i of g.s.seen[side]) {
+    if (i.kind === "hand" || i.kind === "draw" || (i.kind === "deck" && !i.own)) for (const code of i.codes) codes.add(code);
+  }
+  return codes;
+}
+
+/**
+ * The plays `side` expects from the opponent this turn: what the opponent would play with the
+ * cards of its hand that `side` has seen (none seen: nothing expected).
+ */
+function expectedOpposingPlays(g: ZoneGame, side: Side, rng: Rng): ZonePlay[] {
+  const seen = seenOpposingCodes(g, side);
+  if (seen.size === 0) return [];
+  const other = otherSide(side);
+  const copy = cloneZoneGame(g, mulberry32(Math.floor(rng() * 1e9)));
+  copy.s.sides[other].hand = copy.s.sides[other].hand.filter((h) => seen.has(h.card.code));
+  if (copy.s.sides[other].hand.length === 0) return [];
+  return chooseZoneBotPlays(copy, other, rng, false);
 }
 
 export function unitByUid(g: ZoneGame, uid: number): ZoneUnit | null {
@@ -69,18 +126,28 @@ export function bestDistrictFor(g: ZoneGame, unit: ZoneUnit, move: (copy: ZoneGa
   });
 }
 
-/** The computer's plays for a turn: greedy on copies of the game where the other side plays nothing. */
-export function chooseZoneBotPlays(g: ZoneGame, side: Side, rng: Rng = mulberry32(1)): ZonePlay[] {
+/**
+ * The computer's plays for a turn: greedy on copies of the game where the other side plays what
+ * `side` expects of it (the cards it has seen in that hand; nothing when it has seen none).
+ * `expect`: false for the opponent's plays guessed inside (no guess within a guess).
+ */
+export function chooseZoneBotPlays(g: ZoneGame, side: Side, rng: Rng = mulberry32(1), expect = true): ZonePlay[] {
   const chosen: ZonePlay[] = [];
   const other = otherSide(side);
+  const theirs = expect ? expectedOpposingPlays(g, side, rng) : [];
   const evaluate = (plays: ZonePlay[]): number => {
-    const copy = cloneZoneGame(g, mulberry32(Math.floor(rng() * 1e9)));
-    try {
-      resolveZoneTurn(copy, { [side]: plays, [other]: [] } as Record<Side, ZonePlay[]>);
-    } catch {
-      return -Infinity;
+    const seed = Math.floor(rng() * 1e9);
+    // The expected opposing plays may not fit any more (a cost or room the bot's plays change): then without them.
+    for (const opposing of theirs.length > 0 ? [theirs, []] : [[]]) {
+      const copy = cloneZoneGame(g, mulberry32(seed));
+      try {
+        resolveZoneTurn(copy, { [side]: plays, [other]: opposing } as Record<Side, ZonePlay[]>);
+      } catch {
+        continue;
+      }
+      return boardScore(copy, side);
     }
-    return boardScore(copy, side);
+    return -Infinity;
   };
   let current = evaluate(chosen);
   for (;;) {

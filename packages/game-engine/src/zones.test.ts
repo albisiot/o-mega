@@ -24,7 +24,7 @@ import {
   type ZoneGame,
   type ZoneRules,
 } from "./zones.ts";
-import { chooseZoneBotPlays } from "./zones-ai.ts";
+import { boardScore, chooseZoneBotPlays } from "./zones-ai.ts";
 import { ZONE_CARD_PROPOSALS } from "./zones-cards.ts";
 import { ZONE_EFFECTS } from "./zones-effects.ts";
 import { ZoneChoiceNeeded, zoneAnswerDecider } from "./zones-choice.ts";
@@ -184,6 +184,44 @@ describe("zone catalog", () => {
 
   it("uses the mode's words, never Forza or Energia for its values", () => {
     for (const [, p] of all) expect(p.text).not.toMatch(/\d+ (Forza|Energia)|(Forza|Energia) \d/);
+  });
+});
+
+describe("the zone bot reads the board as it sees it", () => {
+  it("counts an opposing covered card as an average card, not its real Presenza", () => {
+    const plain = game();
+    const covered = game({ HIDE: { hides: (_g, self, unit) => unit === self } });
+    for (const g of [plain, covered]) {
+      startZoneTurn(g);
+      place(g, "a", 0, card("HIDE", 3, 20));
+      place(g, "b", 0, card("mine", 3, 6));
+    }
+    expect(boardScore(covered, "b")).toBeGreaterThan(boardScore(plain, "b"));
+    // The side that owns the card sees it as it is.
+    expect(boardScore(covered, "a")).toBeCloseTo(boardScore(plain, "a"));
+  });
+
+  it("counts a threat it peeked as revealed, and leaves it covered", () => {
+    const g = game();
+    startZoneTurn(g);
+    place(g, "b", 1, card("smart", 2, 4, { INT: 9, VOL: 9 }));
+    const before = boardScore(g, "b");
+    g.s.seen.b.push({ kind: "threat", turn: 1, source: "P004", zone: 1 });
+    expect(boardScore(g, "b")).toBeGreaterThan(before);
+    expect(g.s.districts[1].revealed).toBe(false);
+  });
+
+  it("expects the opposing cards it has seen in hand and plays around them", () => {
+    const g = game();
+    startZoneTurn(g);
+    g.s.sides.b.hand = [{ hid: 900, card: card("small", 1, 3), costDelta: 0, bonus: 0 }];
+    g.s.sides.a.hand = [{ hid: 901, card: card("big", 1, 10), costDelta: 0, bonus: 0 }];
+    // Not knowing it, the bot takes the revealed district, the one the big card goes to as well.
+    expect(chooseZoneBotPlays(g, "b", mulberry32(1))).toEqual([{ hid: 900, zone: 0 }]);
+    g.s.seen.b.push({ kind: "hand", turn: 1, source: "P037", codes: ["big"] });
+    const plays = chooseZoneBotPlays(g, "b", mulberry32(1));
+    expect(plays).toHaveLength(1);
+    expect(plays[0].zone).not.toBe(0);
   });
 });
 
