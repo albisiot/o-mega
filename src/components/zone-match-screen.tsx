@@ -24,7 +24,8 @@ export type ZoneScreenProps = {
   threatOf: (id: string) => ZoneThreatInfo | undefined;
   busy: boolean;
   error: string | null;
-  onPlay: (plays: ZonePlay[]) => void;
+  /** Ends the turn: the cards to play and the uids of the cards to activate («All'attivazione»). */
+  onPlay: (plays: ZonePlay[], activations: number[]) => void;
   /** A choice an effect of the turn under way asks the player (the view is then half-way through it). */
   choice?: ZoneChoice | null;
   /** The player's answer to `choice`: an option's index, -1 for «don't use the effect». */
@@ -38,7 +39,7 @@ export type ZoneScreenProps = {
 };
 
 /** What the strip above the hand describes: a card of the hand or one on the board. */
-type Focus = { code: string | null; token: string | null; presence: number | null; covered: boolean; side: Side | null } | null;
+type Focus = { uid: number | null; code: string | null; token: string | null; presence: number | null; covered: boolean; side: Side | null; canActivate: boolean } | null;
 
 export function ZoneMatchScreen(props: ZoneScreenProps) {
   // The plays of a turn start empty at every new turn.
@@ -48,11 +49,13 @@ export function ZoneMatchScreen(props: ZoneScreenProps) {
 function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice = null, onAnswer, onNewMatch, onChangeDeck, leading, trailing }: ZoneScreenProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const [ownPlays, setPlays] = useState<ZonePlay[]>([]);
+  const [ownActivations, setActivations] = useState<number[]>([]);
   const [focus, setFocus] = useState<Focus>(null);
   const [showLog, setShowLog] = useState(false);
   const [showSeen, setShowSeen] = useState(false);
   // While a choice waits, the plays are already on the board (half-way through the turn).
   const plays = choice ? [] : ownPlays;
+  const activations = choice ? [] : ownActivations;
   const nameOf = (code: string) => cardOf(code)?.name ?? code;
   const threatName = (id: string) => threatOf(id)?.name ?? "Minaccia";
   const handOf = (hid: number) => view.hand.find((h) => h.hid === hid)!;
@@ -68,7 +71,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
   const pick = (card: ZoneViewHandCard) => {
     if (view.over || busy || choice) return;
     setPicked(picked === card.hid ? null : card.hid);
-    setFocus({ code: card.code, token: null, presence: card.presence, covered: false, side: "a" });
+    setFocus({ uid: null, code: card.code, token: null, presence: card.presence, covered: false, side: "a", canActivate: false });
   };
   const put = (zone: number) => {
     if (!pickedCard || !canPut(pickedCard, zone)) return;
@@ -76,7 +79,11 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
     setPicked(null);
   };
   const takeBack = (hid: number) => setPlays(plays.filter((p) => p.hid !== hid));
-  const focusUnit = (u: ZoneViewUnit) => setFocus({ code: u.code, token: u.token, presence: u.presence, covered: u.covered, side: u.side });
+  const focusUnit = (u: ZoneViewUnit) =>
+    setFocus({ uid: u.uid, code: u.code, token: u.token, presence: u.presence, covered: u.covered, side: u.side, canActivate: u.canActivate && !choice && !view.over });
+  const toggleActivation = (uid: number) =>
+    setActivations(activations.includes(uid) ? activations.filter((a) => a !== uid) : [...activations, uid]);
+  const actions = plays.length + activations.length;
   const focused = focus?.code ? cardOf(focus.code) : undefined;
 
   return (
@@ -154,7 +161,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
                 aria-label={open ? `Gioca nel quartiere ${z + 1}` : undefined}
                 className={`relative min-h-0 rounded-md ${open ? "cursor-pointer outline outline-2 outline-comic-yellow" : ""}`}
               >
-                <Slots units={mine} slots={view.slots} lastTurn={lastTurn} cardOf={cardOf} onFocus={focusUnit}>
+                <Slots units={mine} slots={view.slots} lastTurn={lastTurn} cardOf={cardOf} onFocus={focusUnit} activating={activations}>
                   {pending.map((p) => {
                     const card = handOf(p.hid);
                     return (
@@ -191,7 +198,8 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
             <span className="text-faint"> — un effetto del bot la tiene nascosta: la vedrai quando si scopre.</span>
           </p>
         ) : focus ? (
-          <p className="line-clamp-2 text-[11px] leading-[14px]">
+          <>
+          <p className="line-clamp-2 min-w-0 flex-1 text-[11px] leading-[14px]">
             <span className="font-extrabold">{focus.token ?? (focus.code ? nameOf(focus.code) : "")}</span>
             <span className="text-faint">
               {" "}
@@ -200,6 +208,17 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
             </span>
             {focused && (focused.effect ? <span> — {focused.effect}</span> : <span className="text-faint"> — Nessun effetto.</span>)}
           </p>
+          {focus.canActivate && focus.uid !== null && (
+            <button
+              type="button"
+              onClick={() => toggleActivation(focus.uid!)}
+              aria-pressed={activations.includes(focus.uid)}
+              className={`btn min-h-9 shrink-0 px-2 text-[11px] ${activations.includes(focus.uid) ? "btn-primary" : "btn-ghost"}`}
+            >
+              {activations.includes(focus.uid) ? "Annulla" : "Attiva"}
+            </button>
+          )}
+          </>
         ) : (
           <p className="text-[11px] leading-[14px] text-faint">
             {view.over
@@ -284,8 +303,8 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
             Visti {view.seen.length}
           </button>
         )}
-        <button type="button" onClick={() => onPlay(plays)} disabled={busy || view.over} className="btn btn-primary min-h-11 flex-1 px-2 text-[14px] disabled:opacity-45">
-          {busy ? "Si svela…" : plays.length === 0 ? "Passa il turno" : `Fine turno (${plays.length})`}
+        <button type="button" onClick={() => onPlay(plays, activations)} disabled={busy || view.over} className="btn btn-primary min-h-11 flex-1 px-2 text-[14px] disabled:opacity-45">
+          {busy ? "Si svela…" : actions === 0 ? "Passa il turno" : `Fine turno (${actions})`}
         </button>
       </footer>
         </>
@@ -401,6 +420,7 @@ function Slots({
   cardOf,
   onFocus,
   flip = false,
+  activating = [],
   children,
 }: {
   units: ZoneViewUnit[];
@@ -409,6 +429,8 @@ function Slots({
   cardOf: (code: string) => ZoneCardInfo | undefined;
   onFocus: (u: ZoneViewUnit) => void;
   flip?: boolean;
+  /** Uids of the cards the player activates this turn. */
+  activating?: number[];
   children?: ReactNode[];
 }) {
   const cells: ReactNode[] = [
@@ -423,6 +445,8 @@ function Slots({
         fresh={u.turn === lastTurn}
         silenced={u.silenced}
         foe={u.side === "b"}
+        activatable={u.canActivate}
+        activating={activating.includes(u.uid)}
         onClick={(event) => {
           event.stopPropagation();
           onFocus(u);
@@ -452,6 +476,8 @@ function MiniCard({
   silenced = false,
   pending = false,
   foe = false,
+  activatable = false,
+  activating = false,
   onClick,
 }: {
   code: string | null;
@@ -464,6 +490,10 @@ function MiniCard({
   silenced?: boolean;
   pending?: boolean;
   foe?: boolean;
+  /** It has an ability the player may activate this turn. */
+  activatable?: boolean;
+  /** The player activates it this turn. */
+  activating?: boolean;
   onClick: (event: MouseEvent) => void;
 }) {
   return (
@@ -474,8 +504,8 @@ function MiniCard({
       onKeyDown={(event) => {
         if (event.key === "Enter") onClick(event as unknown as MouseEvent);
       }}
-      className={`relative block h-full min-h-0 overflow-hidden rounded-sm border-2 ${pending ? "border-dashed border-comic-yellow opacity-70" : fresh ? (foe ? "border-comic-magenta" : "border-comic-yellow") : "border-black"} bg-black`}
-      style={rarity && !pending && !fresh ? { borderColor: RARITY_COLORS[rarity] } : undefined}
+      className={`relative block h-full min-h-0 overflow-hidden rounded-sm border-2 ${pending ? "border-dashed border-comic-yellow opacity-70" : activating ? "border-comic-cyan" : fresh ? (foe ? "border-comic-magenta" : "border-comic-yellow") : "border-black"} bg-black`}
+      style={rarity && !pending && !fresh && !activating ? { borderColor: RARITY_COLORS[rarity] } : undefined}
     >
       {covered ? (
         <span
@@ -490,6 +520,11 @@ function MiniCard({
         <img src={zoneArtUrl(code)} alt="" className={`h-full w-full object-cover object-[50%_18%] ${silenced ? "grayscale" : ""}`} />
       ) : (
         <span className="flex h-full items-center justify-center bg-panel-raised px-0.5 text-center text-[8px] font-black uppercase leading-3">{token}</span>
+      )}
+      {(activatable || activating) && (
+        <span aria-label={activating ? "Si attiva questo turno" : "Si può attivare"} className={`absolute left-0 top-0 rounded-br-sm px-0.5 text-[8px] font-black leading-3 text-black ${activating ? "bg-comic-cyan" : "bg-comic-yellow"}`}>
+          {activating ? "ON" : "A"}
+        </span>
       )}
       <span className="absolute bottom-0 right-0 min-w-4 rounded-tl-sm bg-white px-0.5 text-center text-[10px] font-black leading-4 text-black">{presence ?? "?"}</span>
     </span>

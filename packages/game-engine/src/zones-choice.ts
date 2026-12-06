@@ -25,7 +25,9 @@ export type ZoneChoiceUnit = { uid: number; side: Side; code: string | null; tok
 export type ZoneChoiceChange =
   | { kind: "presence"; unit: ZoneChoiceUnit; zone: number; from: number | null; to: number | null }
   | { kind: "moved"; unit: ZoneChoiceUnit; from: number; to: number }
-  | { kind: "gone"; unit: ZoneChoiceUnit; zone: number; to: "eliminated" | "hand" }
+  | { kind: "gone"; unit: ZoneChoiceUnit; zone: number; to: "eliminated" | "hand" | "exiled" }
+  | { kind: "side"; unit: ZoneChoiceUnit; zone: number; to: Side }
+  | { kind: "became"; unit: ZoneChoiceUnit; zone: number; from: string | null }
   | { kind: "entered"; unit: ZoneChoiceUnit; zone: number; presence: number | null }
   | { kind: "threat"; zone: number; threatId: string }
   | { kind: "label"; label: ZoneOptionLabel };
@@ -55,6 +57,7 @@ type Snapshot = {
   units: Map<number, { unit: ZoneChoiceUnit; zone: number; presence: number | null }>;
   threats: string[];
   eliminated: Set<number>;
+  exiled: number;
 };
 
 function snapshot(g: ZoneGame, viewer: Side): Snapshot {
@@ -70,7 +73,8 @@ function snapshot(g: ZoneGame, viewer: Side): Snapshot {
   }
   const eliminated = new Set<number>();
   for (const side of ["a", "b"] as const) for (const u of g.s.sides[side].eliminated) eliminated.add(u.uid);
-  return { units, threats: g.s.districts.map((d) => d.threat.id), eliminated };
+  const exiled = g.s.sides.a.exiled.length + g.s.sides.b.exiled.length;
+  return { units, threats: g.s.districts.map((d) => d.threat.id), eliminated, exiled };
 }
 
 function diff(before: Snapshot, after: Snapshot): ZoneChoiceChange[] {
@@ -78,12 +82,16 @@ function diff(before: Snapshot, after: Snapshot): ZoneChoiceChange[] {
   const gone: ZoneChoiceChange[] = [];
   const moved: ZoneChoiceChange[] = [];
   const presence: ZoneChoiceChange[] = [];
+  const exiled = after.exiled > before.exiled;
   for (const [uid, b] of before.units) {
     const a = after.units.get(uid);
     if (!a) {
-      gone.push({ kind: "gone", unit: b.unit, zone: b.zone, to: after.eliminated.has(uid) ? "eliminated" : "hand" });
+      const to = after.eliminated.has(uid) ? "eliminated" : exiled && b.unit.code ? "exiled" : "hand";
+      gone.push({ kind: "gone", unit: b.unit, zone: b.zone, to });
       continue;
     }
+    if (a.unit.code !== b.unit.code && !a.unit.covered && !b.unit.covered) moved.push({ kind: "became", unit: a.unit, zone: a.zone, from: b.unit.code });
+    if (a.unit.side !== b.unit.side) moved.push({ kind: "side", unit: a.unit, zone: a.zone, to: a.unit.side });
     if (a.zone !== b.zone) moved.push({ kind: "moved", unit: b.unit, from: b.zone, to: a.zone });
     if (a.presence !== b.presence) presence.push({ kind: "presence", unit: a.unit, zone: a.zone, from: b.presence, to: a.presence });
   }

@@ -87,6 +87,24 @@ Le Delta hanno effetti di una sola frase, con al più una condizione e un valore
 
 **Carte coperte** (P260 Caligine, P311 Filigrana, hook `hides`): per l'avversario la carta resta a faccia in giù: niente nome, Presenza e Costo; i totali del quartiere la lasciano fuori («10+?») e chi conduce resta sconosciuto. Le righe del registro che la nominano dicono «carta coperta». A fine partita si scopre tutto.
 
+**Meccaniche pronte per carte future** (6 dicembre, richiesta dell'utente dopo il confronto con il file di effetti di riferimento): il motore sa fare anche ciò che nessuna carta usa ancora. Le userà chi scrive i poteri dei nuovi personaggi (mai cambiati su carte esistenti); test in `zones-mechanics.test.ts`, con effetti di prova.
+- **Scarto:** ogni lato ha una pila degli scarti (`discarded`). `discardFromHand`, `discardFromDeck` (dalla cima), `takeFromDiscard` per riprenderne una. Hook della carta stessa `discarded` («Allo scarto»); evento `discarded` per le carte in gioco.
+- **Esilio:** `exile` toglie una carta dal tabellone per sempre: non va tra le eliminate, niente evento «eliminata», niente ritorno; `exileCard` per una carta di mano, mazzo o scarti. Le protezioni dall'eliminazione proteggono anche dall'esilio.
+- **Cambio di lato:** `changeSide` porta una carta dall'altra parte nello stesso quartiere, se lì c'è posto; protezione apposta (`guard` con azione `control`). Le protezioni che non guardano l'azione la fermano già.
+- **Trasformazione:** `transform` fa diventare una carta un'altra (abilità, Costo, Presenza scritta, effetto), di solito tenendo i bonus; niente effetto «All'arrivo».
+- **Fusione:** `takeCards` prende da mani e mazzi (di uno o entrambi i lati) le carte che vuole, `absorb` ne somma la Presenza scritta.
+- **Inizio partita:** hook `gameStart`, per ogni carta dei mazzi prima della prima mano (può per esempio mettersi in cima per partire in mano).
+- **Inizio turno:** hook `startTurn`, per le carte in gioco dal turno dopo il loro arrivo, quando le carte sono pescate e la Carica è fissata.
+- **All'attivazione:** hook `activate` (e `canActivate` per una condizione). Il giocatore la usa una volta per partita, dal turno dopo l'arrivo, senza Carica: tocca la carta, poi «Attiva» (la carta mostra «A» quando si può, «ON» quando è prenotata). Si risolve quando il suo lato si svela, prima delle sue giocate. Il server la riceve con il turno (`activations`), la controlla e la salva; il bot attiva quando gli conviene subito.
+- **Obiettivo:** hook `objective` (`done`, `reward`): controllato a fine turno per le carte in mano e in gioco; la prima volta che è compiuto dà la ricompensa, una volta sola per partita.
+- **Carica:** `addCharge` (solo questo turno), `addLastingCharge` (ogni turno da qui in poi, «Carica massima»), `unspentCharge` (la Carica non spesa nel turno, per farla restare con un segno `charge` sul turno dopo).
+- **Mazzo:** `addToDeck` in cima, in fondo o in un punto a caso, anche nel mazzo avversario.
+- **Carte create:** a inizio partita il server estrae `zones.pool_size` (24) personaggi fuori dai mazzi (`setup.pool`); `randomPoolCard` ne dà una copia a caso, con un filtro (per Costo, fazione…). Le partite cominciate prima non hanno la riserva: l'effetto non crea niente.
+- **Durata e ordine:** `extendZoneMatch` allunga (o accorcia, mai sotto il turno in corso) la partita fino a `zones.max_turns` (9); il segno `reveal_first` decide chi si svela per primo.
+- **Eventi nuovi** per le reazioni: `discarded`, `exiled`, `side_changed`, `transformed`, `activated`, `drawn`.
+
+Le scelte dentro gli effetti di inizio partita e di inizio turno le fa sempre il motore: in quei momenti il server non aspetta risposte. Restano fuori, perché non sono effetti di carta: le regole proprie delle Minacce (decisione a parte), i Potenziamenti e le altre regole della modalità Draft.
+
 ## Simulatore
 
 ```

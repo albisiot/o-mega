@@ -422,7 +422,7 @@ export const ZONE_EFFECTS_NUOVE_LEVE: ZoneEffects = {
   // Sonnambula: the arrival effects of your cards played here after it fire twice.
   P411: {
     react: (g, self, ev) => {
-      if (!isInPlay(g, self) || ev.unit === self || ev.unit.side !== self.side) return;
+      if (!("unit" in ev) || !isInPlay(g, self) || ev.unit === self || ev.unit.side !== self.side) return;
       const key = `d${ev.unit.uid}`;
       if (ev.type === "arrived" && ev.unit.zone === self.zone) {
         self.memo[key] = 1;

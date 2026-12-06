@@ -105,7 +105,9 @@ import {
   ZONE_EFFECTS,
   ZoneChoiceNeeded,
   drawZoneBotDeck,
+  drawZonePool,
   drawZoneThreats,
+  parseZoneActivations,
   parseZoneAnswers,
   parseZonePlays,
   playZoneTurn,
@@ -2405,6 +2407,8 @@ async function combatStateFor(userId: string, body: Record<string, unknown>) {
 
 type ZoneLoaded = {
   rules: ZoneRules;
+  /** Characters drawn into each match for the effects that create cards. */
+  poolSize: number;
   families: AbilityFamilies;
   /** Every active character with its Costo and Presenza in this mode, by definition id. */
   cards: Map<string, ZoneDeckCard>;
@@ -2427,7 +2431,7 @@ async function loadZones(): Promise<ZoneLoaded> {
     admin.from("zone_cards").select("cost, presence, card_definitions(id, code, faction, rarity_code, stats, is_active, in_packs, unlock_level)"),
     admin.from("threat_definitions").select("id, level, required_abilities, region, rarity_code, is_active, district"),
   ]);
-  const n = combatNumbers(check(config), "zones.") as Partial<Omit<ZoneRules, "affinity">> & { affinity?: Partial<ZoneRules["affinity"]> };
+  const n = combatNumbers(check(config), "zones.") as Partial<Omit<ZoneRules, "affinity">> & { affinity?: Partial<ZoneRules["affinity"]>; poolSize?: number };
   const rules: ZoneRules = {
     turns: n.turns ?? NaN,
     zones: n.zones ?? NaN,
@@ -2436,6 +2440,7 @@ async function loadZones(): Promise<ZoneLoaded> {
     startingHand: n.startingHand ?? NaN,
     handLimit: n.handLimit ?? NaN,
     affinity: { min: n.affinity?.min ?? NaN, perAbility: n.affinity?.perAbility ?? NaN, max: n.affinity?.max ?? NaN },
+    maxTurns: n.maxTurns ?? n.turns ?? NaN,
   };
   if (![rules.turns, rules.zones, rules.slots, rules.deckSize, rules.startingHand, rules.handLimit, rules.affinity.min, rules.affinity.perAbility, rules.affinity.max].every(Number.isFinite)) {
     throw new Error("zones rules: missing game_config keys");
@@ -2457,6 +2462,7 @@ async function loadZones(): Promise<ZoneLoaded> {
   }
   const loaded: ZoneLoaded = {
     rules,
+    poolSize: n.poolSize ?? 0,
     families: Object.fromEntries(check(abilities).map((a) => [a.code, a.family])),
     cards,
     botPool,
@@ -2502,6 +2508,7 @@ async function startZones(userId: string, body: Record<string, unknown>) {
     spareThreats: spare,
     families: loaded.families,
     decks: { a: deckA, b: drawZoneBotDeck(rng, loaded.botPool, deckA) },
+    pool: drawZonePool(rng, loaded.botPool, loaded.poolSize),
   };
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const match = startZoneMatch(setup, seed, ZONE_EFFECTS);
@@ -2516,16 +2523,18 @@ async function playZones(userId: string, body: Record<string, unknown>) {
   if (body.turn !== row.turns.length + 1) throw new GameError("zone_stale");
   let plays: ZonePlay[];
   let answers: number[];
+  let activations: number[];
   try {
     plays = parseZonePlays(body.plays, row.setup.rules.handLimit);
     answers = parseZoneAnswers(body.answers, 64);
+    activations = parseZoneActivations(body.activations, row.setup.rules.zones * row.setup.rules.slots);
   } catch {
     throw new GameError("invalid_request");
   }
   const { match } = replayZoneMatch(row.setup, Number(row.seed), row.turns, ZONE_EFFECTS);
   let lastTurn: ReturnType<typeof playZoneTurn>;
   try {
-    lastTurn = playZoneTurn(match, plays, answers);
+    lastTurn = playZoneTurn(match, plays, answers, activations);
   } catch (error) {
     // One more choice to make: the turn waits, nothing is stored.
     if (error instanceof ZoneChoiceNeeded) return { match_id: row.id, status: "active", view: zoneView(match, error.lines), choice: error.choice };
@@ -2534,7 +2543,7 @@ async function playZones(userId: string, body: Record<string, unknown>) {
   const view = zoneView(match, lastTurn);
   const result = view.result ? { winner: view.result.winner ?? "draw", leaders: view.result.leaders, totals: view.result.totals } : null;
   const recorded = check(
-    await admin.rpc("zone_record", { p_match: row.id, p_user: userId, p_from: row.turns.length, p_turn: { plays, answers }, p_result: result }),
+    await admin.rpc("zone_record", { p_match: row.id, p_user: userId, p_from: row.turns.length, p_turn: activations.length > 0 ? { plays, answers, activations } : { plays, answers }, p_result: result }),
   ) as { status: string };
   return { match_id: row.id, status: recorded.status, view };
 }

@@ -74,7 +74,7 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
   // Vera Kross: when eliminated or sent back to hand, back in hand with +2 for the rest of the match.
   P054: {
     react: (g, self, ev) => {
-      if (ev.unit !== self) return;
+      if (!("unit" in ev) || ev.unit !== self) return;
       const st = g.s.sides[self.side];
       if (ev.type === "eliminated") {
         st.eliminated = st.eliminated.filter((u) => u !== self);

@@ -9,6 +9,7 @@
 import { mulberry32, shuffle, type Rng } from "./rng.ts";
 import type { AbilityFamilies, Side, Threat } from "./types.ts";
 import {
+  canActivateZoneUnit,
   computeBoard,
   createZoneGame,
   isHiddenFrom,
@@ -16,6 +17,7 @@ import {
   resolveZoneTurn,
   startZoneTurn,
   unitsIn,
+  validateZoneActivations,
   validateZonePlays,
   zoneLeaders,
   zonePlayCost,
@@ -29,7 +31,7 @@ import {
   type ZoneResult,
   type ZoneRules,
 } from "./zones.ts";
-import { chooseZoneBotPlays } from "./zones-ai.ts";
+import { chooseZoneBotActivations, chooseZoneBotPlays } from "./zones-ai.ts";
 import { ZoneChoiceNeeded, zoneAnswerDecider } from "./zones-choice.ts";
 
 /** The player is side a, the bot side b. */
@@ -46,6 +48,8 @@ export type ZoneMatchSetup = {
   families: AbilityFamilies;
   /** In the order the player chose (a) or the bot drew (b); the engine shuffles them with the seed. */
   decks: Record<Side, ZoneDeckCard[]>;
+  /** Cards outside the decks that effects may create (ZoneState.pool); missing in older matches. */
+  pool?: ZoneCard[];
 };
 
 /** A threat as the server draws it: the engine's threat and its district on the map. */
@@ -66,6 +70,13 @@ export function drawZoneThreats(rng: Rng, pool: ZoneThreatOption[], count: numbe
   if (chosen.length < count) throw new Error("Not enough threats for a zone match");
   const plain = (t: ZoneThreatOption): Threat => ({ id: t.id, level: t.level, abilities: t.abilities });
   return { threats: chosen.map(plain), spare: shuffled.filter((t) => !chosen.includes(t)).slice(0, 3).map(plain) };
+}
+
+/** The cards effects may create in a match: `count` characters of the pool, plain engine cards. */
+export function drawZonePool(rng: Rng, pool: ZoneDeckCard[], count: number): ZoneCard[] {
+  return shuffle(rng, pool)
+    .slice(0, count)
+    .map((c) => ({ code: c.code, faction: c.faction, rarityRank: c.rarityRank, stats: c.stats, cost: c.cost, presence: c.presence }));
 }
 
 /**
@@ -111,6 +122,7 @@ export function startZoneMatch(setup: ZoneMatchSetup, seed: number, effects: Zon
     families: setup.families,
     effects,
     rng: mulberry32(seed >>> 0),
+    pool: setup.pool,
   });
   startZoneTurn(g);
   return { g, seed, played: 0 };
@@ -119,20 +131,22 @@ export function startZoneMatch(setup: ZoneMatchSetup, seed: number, effects: Zon
 /**
  * Plays the turn under way: the player's plays (checked: throws on an illegal one), the bot's,
  * then the next turn starts unless the match is over. `answers`: the player's choices inside
- * their effects, in order. Returns the log lines of the turn played. Throws ZoneChoiceNeeded
+ * their effects, in order; `activations`: the uids of the player's cards they activate. Returns the log lines of the turn played. Throws ZoneChoiceNeeded
  * (with the lines so far) when an effect asks one more choice: the game is then half-played and
  * must be thrown away (the server replays it from the start).
  */
-export function playZoneTurn(m: ZoneMatch, plays: ZonePlay[], answers: number[] = []): ZoneLogEntry[] {
+export function playZoneTurn(m: ZoneMatch, plays: ZonePlay[], answers: number[] = [], activations: number[] = []): ZoneLogEntry[] {
   const g = m.g;
   if (isZoneMatchOver(m)) throw new Error("The match is over");
   validateZonePlays(g, ZONE_PLAYER, plays);
+  validateZoneActivations(g, ZONE_PLAYER, activations);
   const bot = chooseZoneBotPlays(g, ZONE_BOT, botRng(m.seed, g.s.turn));
+  const botActivations = chooseZoneBotActivations(g, ZONE_BOT);
   const from = g.s.log.length;
   const person = zoneAnswerDecider(answers);
   g.decide = { [ZONE_PLAYER]: person.decide };
   try {
-    resolveZoneTurn(g, { [ZONE_PLAYER]: plays, [ZONE_BOT]: bot } as Record<Side, ZonePlay[]>);
+    resolveZoneTurn(g, { [ZONE_PLAYER]: plays, [ZONE_BOT]: bot } as Record<Side, ZonePlay[]>, { [ZONE_PLAYER]: activations, [ZONE_BOT]: botActivations });
   } catch (error) {
     if (error instanceof ZoneChoiceNeeded) error.lines = g.s.log.slice(from);
     throw error;
@@ -146,8 +160,8 @@ export function playZoneTurn(m: ZoneMatch, plays: ZonePlay[], answers: number[] 
   return lines;
 }
 
-/** A turn as the server keeps it: the player's plays and their answers to the effects' choices. */
-export type ZoneTurnInput = { plays: ZonePlay[]; answers?: number[] };
+/** A turn as the server keeps it: the player's plays, their answers to the effects' choices, the cards they activate. */
+export type ZoneTurnInput = { plays: ZonePlay[]; answers?: number[]; activations?: number[] };
 
 /** The whole match again from what the server keeps; also the log of the last turn played. */
 export function replayZoneMatch(
@@ -160,9 +174,19 @@ export function replayZoneMatch(
   let lastTurn: ZoneLogEntry[] = [];
   for (const turn of turns) {
     const input = Array.isArray(turn) ? { plays: turn } : turn;
-    lastTurn = playZoneTurn(match, input.plays, input.answers ?? []);
+    lastTurn = playZoneTurn(match, input.plays, input.answers ?? [], input.activations ?? []);
   }
   return { match, lastTurn };
+}
+
+/** The activations the client sent (uids of the player's cards); throws on anything else. */
+export function parseZoneActivations(value: unknown, maxActivations: number): number[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > maxActivations) throw new Error("invalid activations");
+  return value.map((uid) => {
+    if (!Number.isInteger(uid) || (uid as number) < 1) throw new Error("invalid activations");
+    return uid as number;
+  });
 }
 
 /** The plays the client sent, as plain numbers; throws on anything else. */
@@ -194,6 +218,8 @@ export type ZoneViewUnit = {
   silenced: boolean;
   /** The turn it arrived in (to light up the cards of the last turn). */
   turn: number;
+  /** The viewer may activate it this turn («All'attivazione»). */
+  canActivate: boolean;
 };
 
 export type ZoneViewHandCard = {
@@ -226,7 +252,9 @@ export type ZoneView = {
   charge: number;
   hand: ZoneViewHandCard[];
   deck: number;
-  foe: { hand: number; deck: number };
+  /** The viewer's discard pile (codes, oldest first). */
+  discarded: string[];
+  foe: { hand: number; deck: number; discarded: string[] };
   districts: ZoneViewDistrict[];
   /** The log lines of the last turn played (card codes as names, «a:» the player, «b:» the bot). */
   lastTurn: ZoneLogEntry[];
@@ -273,7 +301,8 @@ export function zoneView(m: ZoneMatch, lastTurn: ZoneLogEntry[] = [], side: Side
       }),
     })),
     deck: me.deck.length,
-    foe: { hand: foe.hand.length, deck: foe.deck.length },
+    discarded: me.discarded.map((c) => c.code),
+    foe: { hand: foe.hand.length, deck: foe.deck.length, discarded: foe.discarded.map((c) => c.code) },
     districts: g.s.districts.map((d, z) => {
       const units = unitsIn(g, z).sort((x, y) => x.order - y.order);
       const hidden = units.filter((u) => covered(u.uid));
@@ -295,6 +324,7 @@ export function zoneView(m: ZoneMatch, lastTurn: ZoneLogEntry[] = [], side: Side
             cost: face ? u.cost : null,
             silenced: face && u.silenced,
             turn: u.turn,
+            canActivate: !over && canActivateZoneUnit(g, side, u),
           };
         }),
         totals,

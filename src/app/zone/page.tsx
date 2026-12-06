@@ -46,7 +46,7 @@ export default function ZonePage() {
   const [deck, setDeck] = useState<string[]>([]);
   const [match, setMatch] = useState<ZoneUpdate | null>(null);
   /** The turn waiting for the player's choices: its plays and the answers given so far. */
-  const [pending, setPending] = useState<{ turn: number; plays: ZonePlay[]; answers: number[] } | null>(null);
+  const [pending, setPending] = useState<{ turn: number; plays: ZonePlay[]; answers: number[]; activations: number[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useLockedScreen(Boolean(session));
@@ -96,13 +96,13 @@ export default function ZonePage() {
   };
 
   if (match && catalog) {
-    const send = (turn: { turn: number; plays: ZonePlay[]; answers: number[] }) =>
+    const send = (turn: { turn: number; plays: ZonePlay[]; answers: number[]; activations: number[] }) =>
       void run(async () => {
-        const update = await playZoneTurn(match.matchId, turn.turn, turn.plays, turn.answers);
+        const update = await playZoneTurn(match.matchId, turn.turn, turn.plays, turn.answers, turn.activations);
         setPending(update.choice ? turn : null);
         return update;
       });
-    const play = (plays: ZonePlay[]) => send({ turn: match.view.turn, plays, answers: [] });
+    const play = (plays: ZonePlay[], activations: number[]) => send({ turn: match.view.turn, plays, answers: [], activations });
     const answer = (index: number) => pending && send({ ...pending, answers: [...pending.answers, index] });
     return (
       <main className="game-shell">

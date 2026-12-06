@@ -103,9 +103,9 @@ export async function startZoneMatch(cardInstanceIds: string[]): Promise<ZoneUpd
   return updateOf(await invokeFunction<ServerReply>({ action: "zones_start", card_instance_ids: cardInstanceIds }));
 }
 
-/** Sends the turn: the plays and the answers given so far to the choices of its effects. */
-export async function playZoneTurn(matchId: string, turn: number, plays: ZonePlay[], answers: number[] = []): Promise<ZoneUpdate> {
-  return updateOf(await invokeFunction<ServerReply>({ action: "zones_play", match_id: matchId, turn, plays, answers }));
+/** Sends the turn: the plays, the answers given so far to the choices of its effects, the cards activated. */
+export async function playZoneTurn(matchId: string, turn: number, plays: ZonePlay[], answers: number[] = [], activations: number[] = []): Promise<ZoneUpdate> {
+  return updateOf(await invokeFunction<ServerReply>({ action: "zones_play", match_id: matchId, turn, plays, answers, activations }));
 }
 
 /** The match under way, if any. */
@@ -152,7 +152,11 @@ export function describeZoneChange(change: ZoneChoiceChange, nameOf: (code: stri
     case "moved":
       return `${unitName(change.unit, nameOf)} passa dal quartiere ${change.from + 1} al ${change.to + 1}`;
     case "gone":
-      return `${unitName(change.unit, nameOf)} ${change.to === "eliminated" ? "viene eliminata" : "torna in mano"} (quartiere ${change.zone + 1})`;
+      return `${unitName(change.unit, nameOf)} ${change.to === "eliminated" ? "viene eliminata" : change.to === "exiled" ? "esce dalla partita" : "torna in mano"} (quartiere ${change.zone + 1})`;
+    case "side":
+      return `${unitName(change.unit, nameOf)} passa ${change.to === "a" ? "dalla tua parte" : "dalla parte del bot"} (quartiere ${change.zone + 1})`;
+    case "became":
+      return `${change.from ? nameOf(change.from) : "Il gettone"} diventa ${unitName(change.unit, nameOf)} (quartiere ${change.zone + 1})`;
     case "entered":
       return `Arriva ${unitName(change.unit, nameOf)} nel quartiere ${change.zone + 1}${change.presence === null ? "" : `, Presenza ${change.presence}`}`;
     case "threat":

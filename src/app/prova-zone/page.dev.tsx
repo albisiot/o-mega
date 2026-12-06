@@ -126,7 +126,7 @@ function newMatch(definitionIds: string[], seed: number, botCodes?: string[]): L
 function advance(local: Local, input: ZoneTurnInput): Local {
   const { match } = replayZoneMatch(local.setup, local.seed, local.turns, ZONE_EFFECTS);
   try {
-    playZoneTurn(match, input.plays, input.answers ?? []);
+    playZoneTurn(match, input.plays, input.answers ?? [], input.activations ?? []);
     return { ...local, turns: [...local.turns, input], pending: null };
   } catch (error) {
     if (error instanceof ZoneChoiceNeeded) return { ...local, pending: input };
@@ -139,7 +139,7 @@ function showOf(local: Local): { view: ZoneView; choice: ZoneChoice | null } {
   const { match, lastTurn } = replayZoneMatch(local.setup, local.seed, local.turns, ZONE_EFFECTS);
   if (local.pending) {
     try {
-      playZoneTurn(match, local.pending.plays, local.pending.answers ?? []);
+      playZoneTurn(match, local.pending.plays, local.pending.answers ?? [], local.pending.activations ?? []);
     } catch (error) {
       if (error instanceof ZoneChoiceNeeded) return { view: zoneView(match, error.lines), choice: error.choice };
       throw error;
@@ -202,7 +202,7 @@ function Scene() {
           threatOf={(id) => THREAT_INFO.get(id)}
           busy={false}
           error={null}
-          onPlay={(plays: ZonePlay[]) => setState({ ...state, local: advance(state.local, { plays, answers: [] }) })}
+          onPlay={(plays: ZonePlay[], activations: number[]) => setState({ ...state, local: advance(state.local, { plays, answers: [], activations }) })}
           choice={choice}
           onAnswer={(answer) => {
             const pending = state.local.pending;

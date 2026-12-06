@@ -351,6 +351,10 @@ export const balance = {
     handLimit: 7,
     /** +perAbility Presenza for every ability of the district's threat at `min` or more, at most `max`. */
     affinity: { min: 8, perAbility: 1, max: 3 },
+    /** The most turns an effect may stretch a match to («la partita dura un turno in più»). */
+    maxTurns: 9,
+    /** Characters drawn at the start of a match that effects may create («una carta a caso»). */
+    poolSize: 24,
     /** Time to choose a turn's plays: in game_config, not enforced against the bot yet. */
     turnTimerSeconds: 25,
   },
