@@ -12,6 +12,8 @@
 //   /prova-zone/?s=fine       the end of a match played by the bot on both sides
 //   /prova-zone/?s=scelta     turn 4: Postilla asks which card to take 1 Presenza from
 //   /prova-zone/?s=coperte    turn 6: covered cards of the bot's, and what the player has seen
+//   /prova-zone/?s=scheda     EDITOR → Quartieri: Postilla's sheet with its own effect
+//   /prova-zone/?s=scheda-mod the same sheet with an effect built from a template
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -19,6 +21,7 @@ import {
   ZONE_CARD_PROPOSALS,
   ZONE_EFFECTS,
   ZoneChoiceNeeded,
+  checkZoneEffectSpec,
   chooseZoneBotPlays,
   drawZoneBotDeck,
   mulberry32,
@@ -32,6 +35,7 @@ import {
   type ZoneTurnInput,
   type ZoneView,
 } from "@o-mega/game-engine";
+import { ZoneCardEditor } from "@/components/zone-card-editor";
 import { ZoneDeckPicker } from "@/components/zone-deck-picker";
 import { ZoneMatchScreen } from "@/components/zone-match-screen";
 import { balance } from "@/config/balance";
@@ -93,6 +97,7 @@ const CARDS: ZoneOwnedCard[] = CHARACTERS.map(([code, name, faction, rarity]) =>
   cost: ZONE_CARD_PROPOSALS[code].cost,
   presence: ZONE_CARD_PROPOSALS[code].presence,
   effect: ZONE_CARD_PROPOSALS[code].text,
+  effectSpec: null,
 })).sort((x, y) => x.cost - y.cost || x.code.localeCompare(y.code));
 const BY_CODE = new Map<string, ZoneCardInfo>(CARDS.map((c) => [c.code, c]));
 const DECK_CARDS: ZoneDeckCard[] = CHARACTERS.map(([code, , faction, rarity, stats]) => ({
@@ -177,6 +182,8 @@ const SCENES: Record<string, () => { deck: string[]; local: Local } | null> = {
   fine: () => ({ deck: FIRST_DECK, local: autoplay(newMatch(FIRST_DECK, 7), 6) }),
   scelta: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 1), 6, true) }),
   coperte: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 2, COVERING_BOT), 5) }),
+  scheda: () => null,
+  "scheda-mod": () => null,
 };
 
 function Scene() {
@@ -189,6 +196,24 @@ function Scene() {
     (window as unknown as { __SCENES: string[] }).__SCENES = Object.keys(SCENES);
     document.documentElement.dataset.done = "1";
   }, []);
+
+  if (scene === "scheda" || scene === "scheda-mod") {
+    const effect = scene === "scheda-mod" ? checkZoneEffectSpec({ template: "ongoing_foes", params: { amount: 2, scope: "here", cond: "losing" } }) : null;
+    return (
+      <main className="game-shell relative">
+        <ZoneCardEditor
+          code="P270"
+          name="Postilla"
+          rarity="Delta"
+          initial={{ cost: 2, presence: 4, effect }}
+          busy={false}
+          message={null}
+          onSave={() => undefined}
+          onClose={() => undefined}
+        />
+      </main>
+    );
+  }
 
   if (state) {
     const { view, choice } = showOf(state.local);

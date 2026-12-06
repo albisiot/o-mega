@@ -48,8 +48,12 @@ const familiesOf = (units: ZoneUnit[]) => {
   }
   return set;
 };
-/** A «Sempre» card: its effect is written as an ongoing one. */
-const isAlways = (u: ZoneUnit) => !!u.effect && ZONE_CARD_PROPOSALS[u.effect]?.when === "ongoing";
+/** A «Sempre» card: its effect is written as an ongoing one (or built as one in the EDITOR). */
+const isAlways = (g: ZoneGame, u: ZoneUnit) => {
+  if (!u.effect) return false;
+  const moment = g.fx[u.effect]?.moment;
+  return moment ? moment === "ongoing" : ZONE_CARD_PROPOSALS[u.effect]?.when === "ongoing";
+};
 const threatHere = (g: ZoneGame, self: ZoneUnit) => g.s.districts[self.zone].threat;
 /** Moves the unit `uid` of a game (or a copy) to `zone`, for side `by`. */
 const moveByUid = (copy: ZoneGame, uid: number, zone: number, by: ZoneUnit["side"]) => {
@@ -71,7 +75,7 @@ function antidoteSync(g: ZoneGame, self: ZoneUnit, release = false): void {
   }
   if (release || !isInPlay(g, self)) return;
   for (const u of foes(g, self)) {
-    if (isAlways(u) && !u.silenced) {
+    if (isAlways(g, u) && !u.silenced) {
       silence(g, u);
       self.memo[`s${u.uid}`] = 1;
     }
@@ -232,7 +236,7 @@ export const ZONE_EFFECTS_BETA: ZoneEffects = {
   // Attainder: an opposing «Sempre» card here stops working.
   P116: {
     arrive: (g, self) => {
-      const options = foes(g, self).filter((u) => isAlways(u) && !u.silenced).map((u) => u.uid);
+      const options = foes(g, self).filter((u) => isAlways(g, u) && !u.silenced).map((u) => u.uid);
       const pick = bestOption(g, self.side, options, (copy, uid) => {
         const u = unitByUid(copy, uid);
         if (u) silence(copy, u);

@@ -71,7 +71,7 @@ begin
     'every character has its Costo and Presenza';
   assert (select z.cost from public.zone_cards z join public.card_definitions d on d.id = z.definition_id where d.code = 'P351') = 4, 'Controluce costs 4';
   assert (select z.presence from public.zone_cards z join public.card_definitions d on d.id = z.definition_id where d.code = 'P351') = 11, 'Controluce has Presenza 11';
-  assert (select count(*) from public.game_config where key like 'zones.%') = 10, 'the ten numbers of the mode';
+  assert (select count(*) from public.game_config where key like 'zones.%') = 12, 'the twelve numbers of the mode';
   assert has_table_privilege('service_role', 'public.zone_matches', 'select'), 'the service role reads the matches';
   assert not has_table_privilege('service_role', 'public.zone_matches', 'insert'), 'the service role writes only through the functions';
   assert not has_table_privilege('authenticated', 'public.zone_matches', 'select'), 'players do not read the matches (nor their seed)';
@@ -205,6 +205,12 @@ begin
   exception when others then
     assert sqlerrm = 'not_admin', sqlerrm;
   end;
+  begin
+    perform public.admin_save_zone_effect((select id from public.card_definitions where code = 'P001'), '{"template": "none"}'::jsonb);
+    assert false, 'a player changes an effect';
+  exception when others then
+    assert sqlerrm = 'not_admin', sqlerrm;
+  end;
 end $$;
 reset role;
 
@@ -237,6 +243,23 @@ begin
   exception when others then
     assert sqlerrm = 'invalid_request', sqlerrm;
   end;
+  perform public.admin_save_zone_effect(v_def, '{"template": "arrive_presence", "params": {"target": "self", "amount": 3}}'::jsonb);
+  assert (select effect ->> 'template' from public.zone_cards where definition_id = v_def) = 'arrive_presence', 'effect saved';
+  assert (select cost from public.zone_cards where definition_id = v_def) = 2, 'the values stay';
+  begin
+    perform public.admin_save_zone_effect(v_def, '{"template": "Drop table"}'::jsonb);
+    assert false, 'a template that is no code';
+  exception when others then
+    assert sqlerrm = 'invalid_request', sqlerrm;
+  end;
+  begin
+    perform public.admin_save_zone_effect(v_def, '{"template": "arrive_draw", "params": [1]}'::jsonb);
+    assert false, 'values that are no object';
+  exception when others then
+    assert sqlerrm = 'invalid_request', sqlerrm;
+  end;
+  perform public.admin_save_zone_effect(v_def, null);
+  assert (select effect from public.zone_cards where definition_id = v_def) is null, 'back to the engine''s effect';
 end $$;
 reset role;
 

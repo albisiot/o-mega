@@ -30,3 +30,4 @@ export * from "./zones-effects.ts";
 export * from "./zones-match.ts";
 export * from "./zones-choice.ts";
 export * from "./zones-intel.ts";
+export * from "./zones-templates.ts";

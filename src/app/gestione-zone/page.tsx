@@ -3,23 +3,38 @@
 // EDITOR → Quartieri (docs/ZONES.md, phase 1): the Costo and Presenza of every character in the
 // modalità a zone, for admins only. They are written per card, never by a formula: the first ones
 // came from Claude's proposal (20261206100000_zones_mode.sql), and an admin changes them here.
-// admin_save_zone_card checks the admin and the ranges; matches under way keep their numbers.
+// Touching a card opens its sheet (zone-card-editor.tsx), where its effect can be changed too:
+// the engine's own, or one built from a template. admin_save_zone_card and admin_save_zone_effect
+// check the admin; matches under way keep their numbers and effects.
 
 import { useEffect, useState } from "react";
-import { ZONE_CARD_PROPOSALS } from "@o-mega/game-engine";
+import { checkZoneEffectSpec, describeZoneEffectSpec, ZONE_CARD_PROPOSALS, type ZoneEffectSpec } from "@o-mega/game-engine";
 import { useRequireSignedIn } from "@/components/auth-provider";
 import { BackLink } from "@/components/comic-parts";
 import { LoadingScreen } from "@/components/loading-screen";
+import { ZoneCardEditor, type ZoneCardDraft } from "@/components/zone-card-editor";
 import { describeServerError } from "@/lib/errors";
 import { getSupabase } from "@/lib/supabase/client";
 import { useIsAdmin } from "@/lib/use-is-admin";
 import { useLockedScreen } from "@/lib/use-locked-screen";
-import { fetchZoneCatalog, saveZoneCard, zoneArtUrl } from "@/lib/zones";
+import { fetchZoneCatalog, saveZoneCard, saveZoneEffect, zoneArtUrl } from "@/lib/zones";
 
 const RARITIES = ["delta", "gamma", "beta", "alfa", "omega"] as const;
 const RARITY_NAMES: Record<string, string> = { delta: "Delta", gamma: "Gamma", beta: "Beta", alfa: "Alfa", omega: "Omega" };
 
-type Row = { definitionId: string; code: string; name: string; rarity: string; cost: number | null; presence: number | null };
+type Row = {
+  definitionId: string;
+  code: string;
+  name: string;
+  rarity: string;
+  cost: number | null;
+  presence: number | null;
+  /** The effect set here; null: the engine's own. */
+  effectSpec: ZoneEffectSpec | null;
+};
+
+/** The text on the card: the effect set here, or the engine's own. */
+const effectText = (row: Row) => (row.effectSpec ? describeZoneEffectSpec(row.effectSpec) : (ZONE_CARD_PROPOSALS[row.code]?.text ?? null));
 
 export default function ZoneValuesAdminPage() {
   useRequireSignedIn();
@@ -30,6 +45,8 @@ export default function ZoneValuesAdminPage() {
   const [drafts, setDrafts] = useState<Record<string, { cost: string; presence: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [sheetMessage, setSheetMessage] = useState<string | null>(null);
   useLockedScreen(isAdmin === true);
 
   async function load(): Promise<Row[]> {
@@ -40,7 +57,15 @@ export default function ZoneValuesAdminPage() {
     if (definitions.error) throw definitions.error;
     return (definitions.data ?? []).map((d) => {
       const values = catalog.byDefinition.get(d.id);
-      return { definitionId: d.id, code: d.code, name: d.name, rarity: d.rarity_code, cost: values?.cost ?? null, presence: values?.presence ?? null };
+      return {
+        definitionId: d.id,
+        code: d.code,
+        name: d.name,
+        rarity: d.rarity_code,
+        cost: values?.cost ?? null,
+        presence: values?.presence ?? null,
+        effectSpec: values?.effectSpec ?? null,
+      };
     });
   }
 
@@ -90,13 +115,33 @@ export default function ZoneValuesAdminPage() {
     }
   }
 
+  /** The sheet's Salva: the values if they changed, then the effect if it changed. */
+  async function saveSheet(row: Row, draft: ZoneCardDraft) {
+    setBusy(row.definitionId);
+    setSheetMessage(null);
+    try {
+      if (draft.effect) checkZoneEffectSpec(draft.effect);
+      if (draft.cost !== row.cost || draft.presence !== row.presence) await saveZoneCard(row.definitionId, draft.cost, draft.presence);
+      if (JSON.stringify(draft.effect) !== JSON.stringify(row.effectSpec)) await saveZoneEffect(row.definitionId, draft.effect);
+      setRows((rows ?? []).map((r) => (r.definitionId === row.definitionId ? { ...r, cost: draft.cost, presence: draft.presence, effectSpec: draft.effect } : r)));
+      setOpen(null);
+      setMessage(`${row.name}: salvato.`);
+    } catch (cause) {
+      setSheetMessage(describeServerError(cause));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const sheetRow = open ? (rows ?? []).find((r) => r.definitionId === open) : undefined;
+
   return (
-    <div className="game-shell text-foreground">
+    <div className="game-shell relative text-foreground">
       <header className="flex shrink-0 items-center gap-2 px-3 pb-1 pt-2">
         <BackLink href="/editor" />
         <div className="min-w-0">
           <h1 className="font-display text-2xl uppercase leading-8">Quartieri</h1>
-          <p className="truncate text-[11px] leading-4 text-faint">Costo e Presenza nella modalità a zone</p>
+          <p className="truncate text-[11px] leading-4 text-faint">Costo, Presenza ed effetti · tocca una carta per la sua scheda</p>
         </div>
       </header>
       <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-1.5 px-3 pb-2">
@@ -127,7 +172,7 @@ export default function ZoneValuesAdminPage() {
             const cost = draft?.cost ?? (row.cost === null ? "" : String(row.cost));
             const presence = draft?.presence ?? (row.presence === null ? "" : String(row.presence));
             const changed = draft !== undefined;
-            const effect = ZONE_CARD_PROPOSALS[row.code]?.text;
+            const effect = effectText(row);
             const setDraft = (field: "cost" | "presence", value: string) =>
               setDrafts({ ...drafts, [row.definitionId]: { cost, presence, [field]: value.replace(/\D/g, "").slice(0, 2) } });
             return (
@@ -136,12 +181,23 @@ export default function ZoneValuesAdminPage() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={zoneArtUrl(row.code)} alt="" className="h-full w-full object-cover object-[50%_18%]" />
                 </span>
-                <span className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSheetMessage(null);
+                    setOpen(row.definitionId);
+                  }}
+                  aria-label={`Apri la scheda di ${row.name}`}
+                  className="min-w-0 flex-1 text-left"
+                >
                   <span className="block truncate text-[12px] font-extrabold leading-4">
                     {row.name} <span className="font-bold text-faint">{row.code} · {RARITY_NAMES[row.rarity] ?? row.rarity}</span>
                   </span>
-                  <span className="line-clamp-2 block text-[10px] leading-3 text-muted">{effect ?? "Nessun effetto."}</span>
-                </span>
+                  <span className="line-clamp-2 block text-[10px] leading-3 text-muted">
+                    {row.effectSpec && <span className="mr-1 rounded-sm bg-comic-cyan px-0.5 text-[8px] font-black uppercase text-black">mod.</span>}
+                    {effect ?? "Nessun effetto."}
+                  </span>
+                </button>
                 <label className="flex shrink-0 flex-col items-center text-[9px] font-bold uppercase leading-3 text-faint">
                   Costo
                   <input inputMode="numeric" value={cost} onChange={(event) => setDraft("cost", event.target.value)} className="h-8 w-9 rounded-md border-2 border-black bg-comic-yellow text-center text-[14px] font-black text-black" />
@@ -163,6 +219,19 @@ export default function ZoneValuesAdminPage() {
           })}
         </ul>
       </main>
+      {sheetRow && (
+        <ZoneCardEditor
+          key={sheetRow.definitionId}
+          code={sheetRow.code}
+          name={sheetRow.name}
+          rarity={RARITY_NAMES[sheetRow.rarity] ?? sheetRow.rarity}
+          initial={{ cost: sheetRow.cost ?? 0, presence: sheetRow.presence ?? 0, effect: sheetRow.effectSpec }}
+          busy={busy === sheetRow.definitionId}
+          message={sheetMessage}
+          onSave={(draft) => void saveSheet(sheetRow, draft)}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
   );
 }

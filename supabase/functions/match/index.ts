@@ -104,6 +104,7 @@ import {
 import {
   ZONE_EFFECTS,
   ZoneChoiceNeeded,
+  checkZoneEffectSpec,
   drawZoneBotDeck,
   drawZonePool,
   drawZoneThreats,
@@ -115,6 +116,7 @@ import {
   startZoneMatch,
   zoneView,
   type ZoneDeckCard,
+  type ZoneEffectSpec,
   type ZoneMatch,
   type ZoneMatchSetup,
   type ZonePlay,
@@ -2409,6 +2411,8 @@ type ZoneLoaded = {
   rules: ZoneRules;
   /** Characters drawn into each match for the effects that create cards. */
   poolSize: number;
+  /** The effects set in the EDITOR (zone_cards.effect), by card code; the others use the engine's own. */
+  effectSpecs: Map<string, ZoneEffectSpec>;
   families: AbilityFamilies;
   /** Every active character with its Costo and Presenza in this mode, by definition id. */
   cards: Map<string, ZoneDeckCard>;
@@ -2428,7 +2432,7 @@ async function loadZones(): Promise<ZoneLoaded> {
     admin.from("game_config").select("key, value").like("key", "zones.%"),
     admin.from("ability_definitions").select("code, family"),
     admin.from("rarity_definitions").select("code, rank"),
-    admin.from("zone_cards").select("cost, presence, card_definitions(id, code, faction, rarity_code, stats, is_active, in_packs, unlock_level)"),
+    admin.from("zone_cards").select("cost, presence, effect, card_definitions(id, code, faction, rarity_code, stats, is_active, in_packs, unlock_level)"),
     admin.from("threat_definitions").select("id, level, required_abilities, region, rarity_code, is_active, district"),
   ]);
   const n = combatNumbers(check(config), "zones.") as Partial<Omit<ZoneRules, "affinity">> & { affinity?: Partial<ZoneRules["affinity"]>; poolSize?: number };
@@ -2448,9 +2452,11 @@ async function loadZones(): Promise<ZoneLoaded> {
   const ranks = new Map((check(rarities) as { code: string; rank: number }[]).map((r) => [r.code, r.rank]));
   const cards = new Map<string, ZoneDeckCard>();
   const botPool: ZoneDeckCard[] = [];
+  const effectSpecs = new Map<string, ZoneEffectSpec>();
   type ValueRow = {
     cost: number;
     presence: number;
+    effect: unknown;
     card_definitions: { id: string; code: string; faction: string; rarity_code: string; stats: Record<string, number>; is_active: boolean; in_packs: boolean; unlock_level: number | null } | null;
   };
   for (const row of check(values) as unknown as ValueRow[]) {
@@ -2458,11 +2464,20 @@ async function loadZones(): Promise<ZoneLoaded> {
     if (!d || !d.is_active) continue;
     const card: ZoneDeckCard = { definitionId: d.id, code: d.code, faction: d.faction, rarityRank: ranks.get(d.rarity_code) ?? 1, stats: d.stats, cost: row.cost, presence: row.presence };
     cards.set(d.id, card);
+    if (row.effect !== null && row.effect !== undefined) {
+      try {
+        effectSpecs.set(d.code, checkZoneEffectSpec(row.effect));
+      } catch (error) {
+        // A spec the engine does not take (an old template, a value out of range): the card keeps its own effect.
+        console.warn(`zone effect of ${d.code} left aside: ${(error as Error).message}`);
+      }
+    }
     if (d.in_packs && d.unlock_level === null) botPool.push(card);
   }
   const loaded: ZoneLoaded = {
     rules,
     poolSize: n.poolSize ?? 0,
+    effectSpecs,
     families: Object.fromEntries(check(abilities).map((a) => [a.code, a.family])),
     cards,
     botPool,
@@ -2510,6 +2525,13 @@ async function startZones(userId: string, body: Record<string, unknown>) {
     decks: { a: deckA, b: drawZoneBotDeck(rng, loaded.botPool, deckA) },
     pool: drawZonePool(rng, loaded.botPool, loaded.poolSize),
   };
+  // The EDITOR's effects of the cards of this match, kept with it (an edit never changes a match under way).
+  const specs: Record<string, ZoneEffectSpec> = {};
+  for (const card of [...setup.decks.a, ...setup.decks.b, ...(setup.pool ?? [])]) {
+    const spec = loaded.effectSpecs.get(card.code);
+    if (spec) specs[card.code] = spec;
+  }
+  if (Object.keys(specs).length > 0) setup.effects = specs;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const match = startZoneMatch(setup, seed, ZONE_EFFECTS);
   const id = check(await admin.rpc("zone_create", { p_user: userId, p_card_instance_ids: cards, p_setup: setup, p_seed: seed })) as string;

@@ -2,13 +2,17 @@
 // the server (Edge Function "match", actions zones_*): the page sends the twelve cards, then the
 // plays of each turn (with the answers to the choices its effects ask), and shows the view it gets
 // back. Costo and Presenza are read from zone_cards (readable by everyone); the text of each card's
-// effect is the engine's (ZONE_CARD_PROPOSALS).
+// effect is the engine's (ZONE_CARD_PROPOSALS), or the one of the effect an admin set in the EDITOR
+// (zone_cards.effect, zones-templates.ts).
 
 import {
+  checkZoneEffectSpec,
+  describeZoneEffectSpec,
   ZONE_CARD_PROPOSALS,
   type ZoneChoice,
   type ZoneChoiceChange,
   type ZoneChoiceUnit,
+  type ZoneEffectSpec,
   type ZoneIntel,
   type ZonePlay,
   type ZoneView,
@@ -28,9 +32,21 @@ export type ZoneCardInfo = {
   faction: string;
   cost: number;
   presence: number;
-  /** The effect's text; null for the Delta (and for a character without one yet). */
+  /** The effect's text; null for a character without one. */
   effect: string | null;
+  /** The effect an admin set in the EDITOR; null: the engine's own (ZONE_CARD_PROPOSALS). */
+  effectSpec: ZoneEffectSpec | null;
 };
+
+/** The spec saved in zone_cards.effect, if the engine takes it (else the card keeps its own effect, as on the server). */
+function specOf(value: unknown): ZoneEffectSpec | null {
+  if (value === null || value === undefined) return null;
+  try {
+    return checkZoneEffectSpec(value);
+  } catch {
+    return null;
+  }
+}
 
 /** One owned copy of a character with its values: what the player can put in the deck. */
 export type ZoneOwnedCard = ZoneCardInfo & { instanceId: string };
@@ -43,19 +59,26 @@ export type ZoneCatalog = { byCode: Map<string, ZoneCardInfo>; byDefinition: Map
 export async function fetchZoneCatalog(): Promise<ZoneCatalog> {
   const client = getSupabase() as unknown as LooseClient;
   const [values, threatRows] = await Promise.all([
-    client.from("zone_cards").select("definition_id, cost, presence, card_definitions(code, name, rarity_code, faction)"),
+    client.from("zone_cards").select("definition_id, cost, presence, effect, card_definitions(code, name, rarity_code, faction)"),
     client.from("threat_definitions").select("id, name, district"),
   ]);
   const { data, error } = values;
   if (error) throw new Error(error.message);
   if (threatRows.error) throw new Error(threatRows.error.message);
   const threats = new Map(((threatRows.data ?? []) as { id: string; name: string; district: string | null }[]).map((t) => [t.id, { name: t.name, district: t.district }]));
-  const rows = (data ?? []) as { definition_id: string; cost: number; presence: number; card_definitions: { code: string; name: string; rarity_code: string; faction: string } | null }[];
+  const rows = (data ?? []) as {
+    definition_id: string;
+    cost: number;
+    presence: number;
+    effect: unknown;
+    card_definitions: { code: string; name: string; rarity_code: string; faction: string } | null;
+  }[];
   const byCode = new Map<string, ZoneCardInfo>();
   const byDefinition = new Map<string, ZoneCardInfo>();
   for (const row of rows) {
     const d = row.card_definitions;
     if (!d) continue;
+    const spec = specOf(row.effect);
     const info: ZoneCardInfo = {
       definitionId: row.definition_id,
       code: d.code,
@@ -64,7 +87,8 @@ export async function fetchZoneCatalog(): Promise<ZoneCatalog> {
       faction: d.faction,
       cost: row.cost,
       presence: row.presence,
-      effect: ZONE_CARD_PROPOSALS[d.code]?.text ?? null,
+      effect: spec ? describeZoneEffectSpec(spec) : (ZONE_CARD_PROPOSALS[d.code]?.text ?? null),
+      effectSpec: spec,
     };
     byCode.set(d.code, info);
     byDefinition.set(row.definition_id, info);
@@ -123,6 +147,12 @@ export async function abandonZoneMatch(matchId: string): Promise<boolean> {
 /** EDITOR → Modalità a zone: an admin changes a character's Costo and Presenza (admin_save_zone_card checks it). */
 export async function saveZoneCard(definitionId: string, cost: number, presence: number): Promise<void> {
   const { error } = await getSupabase().rpc("admin_save_zone_card" as never, { p_definition: definitionId, p_cost: cost, p_presence: presence } as never);
+  if (error) throw error;
+}
+
+/** EDITOR → Modalità a zone: an admin sets a character's effect (null: back to the engine's own). */
+export async function saveZoneEffect(definitionId: string, spec: ZoneEffectSpec | null): Promise<void> {
+  const { error } = await getSupabase().rpc("admin_save_zone_effect" as never, { p_definition: definitionId, p_effect: spec } as never);
   if (error) throw error;
 }
 

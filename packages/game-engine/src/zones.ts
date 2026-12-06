@@ -177,6 +177,8 @@ export type ZoneGuardAction = "eliminate" | "move" | "control";
 
 /** The behaviour of one card's effect. Every hook is optional. */
 export type ZoneEffect = {
+  /** When it acts, for an effect built in the EDITOR (zones-templates.ts); the engine's own say it in zones-cards.ts. */
+  moment?: string;
   arrive?: (g: ZoneGame, self: ZoneUnit) => void;
   /** Lasting contributions, recomputed every time: `add(target, delta)`. Read base presences only. */
   ongoing?: (g: ZoneGame, self: ZoneUnit, add: (target: ZoneUnit, delta: number) => void) => void;

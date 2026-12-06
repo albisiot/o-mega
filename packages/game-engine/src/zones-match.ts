@@ -33,6 +33,7 @@ import {
 } from "./zones.ts";
 import { chooseZoneBotActivations, chooseZoneBotPlays } from "./zones-ai.ts";
 import { ZoneChoiceNeeded, zoneAnswerDecider } from "./zones-choice.ts";
+import { zoneEffectsWithSpecs, type ZoneEffectSpec } from "./zones-templates.ts";
 
 /** The player is side a, the bot side b. */
 export const ZONE_PLAYER: Side = "a";
@@ -50,6 +51,11 @@ export type ZoneMatchSetup = {
   decks: Record<Side, ZoneDeckCard[]>;
   /** Cards outside the decks that effects may create (ZoneState.pool); missing in older matches. */
   pool?: ZoneCard[];
+  /**
+   * The effects set in the EDITOR for the cards of this match, by code, as they were when it
+   * started (zones-templates.ts): an edit never changes a match under way.
+   */
+  effects?: Record<string, ZoneEffectSpec>;
 };
 
 /** A threat as the server draws it: the engine's threat and its district on the map. */
@@ -120,7 +126,7 @@ export function startZoneMatch(setup: ZoneMatchSetup, seed: number, effects: Zon
     spareThreats: setup.spareThreats,
     decks: setup.decks,
     families: setup.families,
-    effects,
+    effects: zoneEffectsWithSpecs(effects, setup.effects),
     rng: mulberry32(seed >>> 0),
     pool: setup.pool,
   });
