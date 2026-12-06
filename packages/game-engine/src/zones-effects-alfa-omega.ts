@@ -4,6 +4,7 @@
 import { otherSide } from "./match.ts";
 import { askChoice, bestDistrictFor, bestOption, hasDecider, unitByUid } from "./zones-ai.ts";
 import {
+  atRandom,
   addMark,
   addToHand,
   addToken,
@@ -216,10 +217,10 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
       for (const u of foes(g, self)) if (u.bonus > 0) changePresence(g, u, -u.bonus, self);
     },
   },
-  // Contromano: takes another of your cards in play back to hand; it will cost 1 less.
+  // Contromano: takes another of your cards in play, at random, back to hand; it will cost 1 less.
   P215: {
     arrive: (g, self) => {
-      const t = unitsOf(g, self.side).find((u) => u !== self && u.code && g.fx[u.code]?.arrive);
+      const t = atRandom(g, unitsOf(g, self.side).filter((u) => u !== self && u.code));
       if (t) returnToHand(g, t, -1);
     },
   },
@@ -254,10 +255,10 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
       if (ev.type === "arrived" && ev.unit.side !== self.side && ev.unit.zone === self.zone && isInPlay(g, self)) changePresence(g, ev.unit, -1, self);
     },
   },
-  // Commiato: eliminates another of your cards here and draws 2.
+  // Commiato: eliminates another of your cards here, at random, and draws 2.
   P259: {
     arrive: (g, self) => {
-      const t = strongest(g, friends(g, self), true);
+      const t = atRandom(g, friends(g, self));
       if (t && eliminate(g, t, self.side)) {
         drawCard(g, self.side);
         drawCard(g, self.side);
@@ -278,12 +279,11 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
       if (t && pick) moveUnit(g, t, pick[1], self.side);
     },
   },
-  // Nomina: an opposing card here: its Presenza becomes its Costo.
+  // Nomina: an opposing card here with more Presenza than Costo, at random: its Presenza becomes its Costo.
   P288: {
     arrive: (g, self) => {
-      const list = foes(g, self).map((u) => ({ u, gap: presenceOf(g, u) - u.cost })).filter((x) => x.gap > 0);
-      list.sort((x, y) => y.gap - x.gap);
-      if (list[0]) changePresence(g, list[0].u, -list[0].gap, self);
+      const t = atRandom(g, foes(g, self).map((u) => ({ u, gap: presenceOf(g, u) - u.cost })).filter((x) => x.gap > 0));
+      if (t) changePresence(g, t.u, -t.gap, self);
     },
   },
   // Fumarola: +1 to each of your Potere-family cards in play.
@@ -292,11 +292,11 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
       for (const u of unitsOf(g, self.side)) if (u.allFamilies || u.family === "power") add(u, 1);
     },
   },
-  // Stoccata: eliminates up to 2 opposing cards here with Presenza 3 or less.
+  // Stoccata: eliminates up to 2 opposing cards here with Presenza 3 or less, at random.
   P340: {
     arrive: (g, self) => {
       for (let i = 0; i < 2; i++) {
-        const t = strongest(g, foes(g, self).filter((u) => presenceOf(g, u) <= 3));
+        const t = atRandom(g, foes(g, self).filter((u) => presenceOf(g, u) <= 3));
         if (!t || !eliminate(g, t, self.side)) break;
       }
     },
@@ -423,10 +423,10 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
       if (pick) swap(g, pick);
     },
   },
-  // Parabellum: eliminates an opposing card with 4 or less, in any district.
+  // Parabellum: eliminates an opposing card with 4 or less, in any district, at random.
   P142: {
     arrive: (g, self) => {
-      const t = strongest(g, unitsOf(g, otherSide(self.side)).filter((u) => presenceOf(g, u) <= 4));
+      const t = atRandom(g, unitsOf(g, otherSide(self.side)).filter((u) => presenceOf(g, u) <= 4));
       if (t) eliminate(g, t, self.side);
     },
   },

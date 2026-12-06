@@ -4,6 +4,7 @@
 import { otherSide } from "./match.ts";
 import { bestDistrictFor, bestOption, unitByUid } from "./zones-ai.ts";
 import {
+  atRandom,
   addMark,
   addToHand,
   addToken,
@@ -125,10 +126,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
   P070: {
     arrive: (g, self) => seeHandCardBy(g, self, (x, y) => y.card.cost + y.costDelta - (x.card.cost + x.costDelta)),
   },
-  // P071: eliminates another of your cards here (the weakest) and takes +3.
+  // P071: eliminates another of your cards here, at random, and takes +3.
   P071: {
     arrive: (g, self) => {
-      const t = strongest(g, friends(g, self), true);
+      const t = atRandom(g, friends(g, self));
       if (t && eliminate(g, t, self.side)) changePresence(g, self, 3, self);
     },
   },
@@ -343,10 +344,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
       addMark(g, { kind: "no_play", side: self.side, zone: self.zone, turn: g.s.turn + 1 });
     },
   },
-  // P169: removes every malus from another of your cards here (the most weakened).
+  // P169: removes every malus from another of your cards here that has some, at random.
   P169: {
     arrive: (g, self) => {
-      const t = [...friends(g, self)].filter((u) => u.bonus < 0).sort((x, y) => x.bonus - y.bonus || x.order - y.order)[0];
+      const t = atRandom(g, friends(g, self).filter((u) => u.bonus < 0));
       if (t) changePresence(g, t, -t.bonus, self);
     },
   },
@@ -637,10 +638,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
       if (without === baseTotal(g, self.zone, otherSide(self.side))) add(self, 3);
     },
   },
-  // P322: becomes a copy of the written Presenza of an opposing card here (the highest).
+  // P322: becomes a copy of the written Presenza of an opposing card here, at random.
   P322: {
     arrive: (g, self) => {
-      const t = [...foes(g, self)].sort((x, y) => y.base - x.base || x.order - y.order)[0];
+      const t = atRandom(g, foes(g, self));
       if (t) self.base = t.base;
     },
   },

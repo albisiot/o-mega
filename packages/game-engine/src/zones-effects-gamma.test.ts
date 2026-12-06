@@ -97,13 +97,12 @@ describe("zone effects (Gamma)", () => {
     expect(played).toEqual([-1, 0]);
   });
 
-  it("P071 eliminates its weakest friend and takes +3", () => {
+  it("P071 eliminates one of its friends here at random and takes +3", () => {
     const g = game();
     const weak = place(g, "a", 1, card("w", 1, 1));
     const strong = place(g, "a", 1, card("s", 3, 6));
     const self = arrive(g, "a", 1, card("P071", 2, 3));
-    expect(g.s.units).not.toContain(weak);
-    expect(g.s.units).toContain(strong);
+    expect([weak, strong].filter((u) => g.s.units.includes(u))).toHaveLength(1);
     expect(self.bonus).toBe(3);
   });
 
@@ -210,12 +209,12 @@ describe("zone effects (Gamma)", () => {
     expect(presence(g, self.uid)).toBe(9);
   });
 
-  it("P322 copies the highest written Presenza of an opposing card there", () => {
+  it("P322 copies the written Presenza of an opposing card there, at random", () => {
     const g = game();
     place(g, "b", 0, card("o1", 1, 4));
     place(g, "b", 0, card("o2", 4, 9));
     const self = arrive(g, "a", 0, card("P322", 3, 5));
-    expect(self.base).toBe(9);
+    expect([4, 9]).toContain(self.base);
   });
 
   it("P323 closes the district to both sides next turn only", () => {

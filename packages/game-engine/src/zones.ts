@@ -453,6 +453,11 @@ export function log(g: ZoneGame, text: string, uid?: number): void {
   g.s.log.push(uid === undefined ? { turn: g.s.turn, text } : { turn: g.s.turn, text, uid });
 }
 
+/** One item of `list` at random (the game's own RNG, so the server's replay picks the same); null if empty. */
+export function atRandom<T>(g: ZoneGame, list: T[]): T | null {
+  return list.length === 0 ? null : list[Math.floor(g.rng() * list.length)];
+}
+
 /** Keeps what `side` has just seen (ZoneIntel). */
 export function see(g: ZoneGame, side: Side, intel: ZoneIntel): void {
   g.s.seen[side].push(intel);

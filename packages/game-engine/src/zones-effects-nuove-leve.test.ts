@@ -378,14 +378,15 @@ describe("zone effects (Nuove leve)", () => {
     expect(g.s.units).toContain(first);
   });
 
-  it("Rischio takes the best card for next turn from the top 3 and sends the rest to the bottom", () => {
+  it("Rischio takes one of the top 3 at random and sends the rest to the bottom", () => {
     const g = game();
     g.s.turn = 1;
     const top = [card("dear", 5, 9), card("good", 2, 4), card("cheap", 1, 3)];
     g.s.sides.a.deck = [...top, ...g.s.sides.a.deck.slice(3)];
     play(g, "a", 0, card("P406", 2, 7));
-    expect(g.s.sides.a.hand.at(-1)!.card.code).toBe("good");
-    expect(g.s.sides.a.deck.slice(-2).map((c) => c.code)).toEqual(["dear", "cheap"]);
+    const taken = g.s.sides.a.hand.at(-1)!.card.code;
+    expect(top.map((c) => c.code)).toContain(taken);
+    expect(g.s.sides.a.deck.slice(-2).map((c) => c.code)).toEqual(top.map((c) => c.code).filter((code) => code !== taken));
     expect(g.s.sides.a.deck).toHaveLength(9 - 3 + 2);
   });
 

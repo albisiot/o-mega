@@ -5,6 +5,7 @@
 import { otherSide } from "./match.ts";
 import { bestDistrictFor, bestOption, unitByUid } from "./zones-ai.ts";
 import {
+  atRandom,
   addMark,
   addToHand,
   affinityOf,
@@ -324,14 +325,11 @@ export const ZONE_EFFECTS_NUOVE_LEVE: ZoneEffects = {
       if (n) add(self, n);
     },
   },
-  // Crogiolo: fuses with another of your cards here: takes its written Presenza, and that card goes back to your hand.
+  // Crogiolo: fuses with another of your cards here, at random: takes its written Presenza, and that card goes back to your hand.
   P402: {
     arrive: (g, self) => {
       if (g.s.sides[self.side].hand.length >= g.s.rules.handLimit) return;
-      // The one worth most: the highest written Presenza, then one whose arrival effect can fire again.
-      const t = friends(g, self)
-        .filter((u) => u.code)
-        .sort((x, y) => y.base - x.base || Number(!!(y.effect && g.fx[y.effect]?.arrive)) - Number(!!(x.effect && g.fx[x.effect]?.arrive)) || x.order - y.order)[0];
+      const t = atRandom(g, friends(g, self).filter((u) => u.code));
       if (!t) return;
       const written = t.base;
       if (returnToHand(g, t)) changePresence(g, self, written, self);
@@ -354,25 +352,22 @@ export const ZONE_EFFECTS_NUOVE_LEVE: ZoneEffects = {
       if (taken > 0) changePresence(g, self, taken, self);
     },
   },
-  // Mattone: eliminates an opposing card here with Presenza no higher than this district's threat level.
+  // Mattone: eliminates an opposing card here, at random, with Presenza no higher than this district's threat level.
   P405: {
     arrive: (g, self) => {
       const d = g.s.districts[self.zone];
       if (!d.revealed) return;
-      const t = strongest(g, foes(g, self).filter((u) => presenceOf(g, u) <= d.threat.level));
+      const t = atRandom(g, foes(g, self).filter((u) => presenceOf(g, u) <= d.threat.level));
       if (t) eliminate(g, t, self.side);
     },
   },
-  // Rischio: looks at the top 3 of your deck: one goes to your hand, the others to the bottom.
+  // Rischio: of the top 3 of your deck, one at random goes to your hand, the others to the bottom.
   P406: {
     arrive: (g, self) => {
       const st = g.s.sides[self.side];
       const top = st.deck.slice(0, 3);
       if (top.length === 0 || st.hand.length >= g.s.rules.handLimit) return;
-      // The strongest card playable next turn, else the cheapest.
-      const charge = Math.min(g.s.rules.turns, g.s.turn + 1);
-      const playable = top.filter((c) => c.cost <= charge).sort((x, y) => y.presence - x.presence);
-      const pick = playable[0] ?? [...top].sort((x, y) => x.cost - y.cost)[0];
+      const pick = atRandom(g, top)!;
       st.deck = [...st.deck.slice(3), ...top.filter((c) => c !== pick)];
       addToHand(g, self.side, pick);
     },
