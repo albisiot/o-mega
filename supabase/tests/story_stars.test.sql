@@ -10,14 +10,14 @@
 begin;
 
 -- Every mission: rules that exist and leave at least a squad, the coins of its chapter.
--- Seasons 1 and 2 keep the starting formula; season 3 sets its own coins in each
--- mission (docs/STORY.md §7.9): 30 a star in chapters 13-16 and 40 in 17-18, where
--- the formula would give 40 and 50.
+-- Seasons 1 and 2 keep the starting formula; seasons 3 and 4 set their own coins
+-- in each mission (docs/STORY.md §7.9 and §8.9): 30 a star in chapters 13-16, 40 in
+-- 17-22 and 50 in 23-24, where the formula would give 40, 50 and 60.
 do $$
 declare
   v_mission public.story_missions;
 begin
-  assert (select count(*) from public.story_missions) = 90, 'ninety missions';
+  assert (select count(*) from public.story_missions) = 105, 'a hundred and five missions';
   for v_mission in select * from public.story_missions loop
     assert cardinality(v_mission.star_rarities) >= 1 and cardinality(v_mission.star_traits) >= 1,
       format('%s has no star rules', v_mission.code);
@@ -27,7 +27,8 @@ begin
       format('%s: under 15 characters with its traits', v_mission.code);
     assert v_mission.star_coins = case when v_mission.chapter <= 12 then public.story_default_star_coins(v_mission.chapter)
                                        when v_mission.chapter <= 16 then 30
-                                       else 40 end,
+                                       when v_mission.chapter <= 22 then 40
+                                       else 50 end,
       format('%s: star coins', v_mission.code);
   end loop;
   assert public.story_default_star_coins(1) = 10 and public.story_default_star_coins(4) = 10
@@ -234,8 +235,8 @@ declare
   v_mission jsonb;
   v_before public.story_missions;
 begin
-  assert jsonb_array_length(v_admin -> 'missions') = 90 and jsonb_array_length(v_admin -> 'chapters') = 18
-     and jsonb_array_length(v_admin -> 'seasons') = 3, 'admin payload';
+  assert jsonb_array_length(v_admin -> 'missions') = 105 and jsonb_array_length(v_admin -> 'chapters') = 21
+     and jsonb_array_length(v_admin -> 'seasons') = 4, 'admin payload';
   assert jsonb_array_length(v_admin -> 'characters') >= 200, 'characters to count';
   v_mission := (select m from jsonb_array_elements(v_admin -> 'missions') m where m ->> 'code' = 'C1M1');
   assert (v_mission -> 'stars_earned' ->> 'flawless')::integer >= 1, 'stars earned in the payload';
