@@ -75,9 +75,15 @@ Le Delta hanno effetti di una sola frase, con al più una condizione e un valore
 - **Più forte / più debole:** con più / meno Presenza in quel momento; a parità, la prima giocata.
 - **«Se stai vincendo»:** guardando la Presenza senza gli effetti «Sempre» (così due effetti «Sempre» non si inseguono).
 
-**Scelte dentro gli effetti** («scegli una carta», «spostala dove vuoi»): per i bot e nel simulatore le fa il motore con una regola fissa (di solito la più utile a chi gioca); per la persona, dal 6 dicembre, le fa la persona (vedi Fase 1). Un effetto che non ha opzioni, o che ne ha una sola obbligata, non chiede niente.
+**Scelte dentro gli effetti** («scegli una carta», «spostala dove vuoi»): per i bot e nel simulatore le fa il motore con una regola fissa (di solito la più utile a chi gioca); per la persona, dal 6 dicembre, le fa la persona (vedi Fase 1). Sono 64 effetti. Un effetto che non ha opzioni, o che ne ha una sola obbligata, non chiede niente.
 
-**Effetti d'informazione** (dal 6 dicembre, `zones-intel.ts`): non cambiano il tabellone, ma il motore tiene in `ZoneState.seen` ciò che ciascun lato ha visto, e la schermata lo mostra al giocatore. Tipi: carte della mano avversaria (a caso, una scelta da una regola, o tutta la mano), Costi della mano, prime carte di un mazzo, carte pescate dall'avversario (P328), Minaccia non ancora scoperta (il quartiere la mostra con «solo tu»). I bot non usano ciò che vedono.
+**Bersaglio a caso** (decisione dell'utente, 6 dicembre): in 11 effetti la carta colpita non la sceglie nessuno, la estrae il motore a caso fra quelle possibili, per entrambi i lati; il testo lo dice («a caso»). P071, P142, P169, P215, P259, P288, P322, P340, P402, P405, P406. Il caso usa il generatore della partita (`atRandom`), quindi il server, rigiocando, estrae le stesse carte.
+
+**Effetti d'informazione** (dal 6 dicembre, `zones-intel.ts`): non cambiano il tabellone, ma il motore tiene in `ZoneState.seen` ciò che ciascun lato ha visto, e la schermata lo mostra al giocatore. Tipi: carte della mano avversaria (a caso, una scelta da una regola, o tutta la mano), Costi della mano, prime carte di un mazzo, carte pescate dall'avversario (P328), Minaccia non ancora scoperta (il quartiere la mostra con «solo tu»). I bot usano ciò che vedono (vedi sotto).
+
+**Come legge il tabellone il bot** (`zones-ai.ts`, dal 6 dicembre): vede solo ciò che vedrebbe una persona al suo posto. Una carta avversaria coperta vale per lui 4 di Presenza (una carta media), non quella vera; una Minaccia sbirciata da un suo effetto conta come scoperta (sa cosa chiede); le carte della mano avversaria che ha visto (mano, carte pescate, cima del mazzo) sono le giocate che si aspetta dall'avversario in quel turno, e sceglie le sue tenendone conto. Non usa i soli Costi della mano (P246). Piccola approssimazione: dimentica una carta vista appena lascia la mano avversaria, anche se è stata giocata coperta.
+
+**Simulazione dopo questi due cambi** (6 dicembre, 3000 partite miste, seme 1): Delta 47,5% · Gamma 48,3% · Beta 51,7% · Alfa 54,6% · Omega 56,1%, quasi uguale a prima. Gli 11 effetti a caso, dentro la loro rarità (1000 partite): P288 59,7%, P322 54,5%, P169 53,7%, P406 53,2%, P402 50,1%, P259 49,9%, P142 47,7%, P215 46,7%, P340 45,7%, P405 45,6%, P071 45,2%: nessuno fuori dalla fascia 40-60%.
 
 **Carte coperte** (P260 Caligine, P311 Filigrana, hook `hides`): per l'avversario la carta resta a faccia in giù: niente nome, Presenza e Costo; i totali del quartiere la lasciano fuori («10+?») e chi conduce resta sconosciuto. Le righe del registro che la nominano dicono «carta coperta». A fine partita si scopre tutto.
 
@@ -135,7 +141,7 @@ Prime simulazioni, 30 novembre 2026, con i numeri prima della correzione (seme 1
 - **Dentro le Delta** (800 partite) lo squilibrio di Costo resta e cresce: le Delta da 1 (Presenza 2) vincono 31-41%, quelle da 3 (Presenza 5) 58-66%. Le più forti: P270 Ruba 1 Presenza (66%), P265, P294, P305, P358, P354 (60-65%). Le più deboli: P068 (31%), P061 (34%), P011, P361, P364, P003, P362 (37-39%).
 - **Provata e non applicata:** Delta da 1 a Presenza 3 e da 3 a Presenza 4 (`--bonus delta1=1,delta3=-1`): l'ordine fra rarità resta (Delta 47,2 / 47,6 contro Gamma 48,3 / 48,0), ma dentro le Delta cambia poco (38-67%). L'utente ha deciso (6 dicembre) di lasciare le Delta così per ora.
 
-**Limiti:** i bot sono golosi (non prevedono l'avversario), nel simulatore le scelte dentro gli effetti sono automatiche e gli effetti d'informazione non servono a niente, e le regole delle Minacce (modificatori) non agiscono ancora; 400 partite danno circa ±2-3 punti di errore.
+**Limiti:** i bot sono golosi (non prevedono l'avversario), nel simulatore le scelte dentro gli effetti sono automatiche, e le regole delle Minacce (modificatori) non agiscono ancora; 400 partite danno circa ±2-3 punti di errore.
 
 ## Fasi
 
@@ -153,5 +159,5 @@ Prime simulazioni, 30 novembre 2026, con i numeri prima della correzione (seme 1
 - **Schermata:** tre colonne (bot in alto, Minaccia e totali al centro, giocatore in basso), mano e «Fine turno»; registro del turno con i nomi; esito in pagina. Durante una scelta la mano lascia il posto alle opzioni; «Visti» elenca ciò che hanno mostrato gli effetti d'informazione; le carte coperte sono un dorso con «?». Prove fisse in `/prova-zone` (solo `next dev`, scene `partita`, `meta`, `fine`, `scelta`, `coperte`), controllate da `npm run test:layout`.
 - **Spenta:** riga `zones` in `mode_availability` con «Prossimamente»; il trigger `guard_mode_start` rifiuta le partite finché un admin non la accende (EDITOR → Modalità di gioco).
 - **Niente posta:** nessuna carta, moneta o Fama in palio; nessuna ricompensa.
-- **Non ancora:** il timer di 25 secondi non è applicato contro il bot; le regole delle Minacce (modificatori) non agiscono; i bot non usano le informazioni che vedono; nessuna animazione di rivelazione.
+- **Non ancora:** il timer di 25 secondi non è applicato contro il bot; le regole delle Minacce (modificatori) non agiscono; nessuna animazione di rivelazione.
 - **Da fare prima di provarla dal vivo:** applicare la migrazione `20261206100000_zones_mode.sql` e pubblicare la funzione (`npm run functions:deploy`), poi accenderla da EDITOR → Modalità di gioco (non c'è uno stato «solo admin»: accesa vale per tutti).
