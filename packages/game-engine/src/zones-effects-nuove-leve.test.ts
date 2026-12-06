@@ -61,12 +61,12 @@ const presence = (g: ZoneGame, uid: number) => computeBoard(g).presence.get(uid)
 const endTurn = (g: ZoneGame) => resolveZoneTurn(g, { a: [], b: [] });
 
 describe("zone effects (Nuove leve)", () => {
-  it("has an effect for each of the 41 non-Delta new characters, and none for the Delta", () => {
+  it("has an effect here for each of the 41 non-Delta new characters; the 19 Delta have theirs in zones-effects-delta-*", () => {
     const missing = WITH_EFFECT.filter((c) => !ZONE_CARD_PROPOSALS[c]?.text || !(c in ZONE_EFFECTS_NUOVE_LEVE));
     expect(missing).toEqual([]);
     const delta = NUOVE_LEVE.filter((c) => !WITH_EFFECT.includes(c));
     expect(delta).toHaveLength(19);
-    expect(delta.filter((c) => ZONE_CARD_PROPOSALS[c].text !== null || c in ZONE_EFFECTS)).toEqual([]);
+    expect(delta.filter((c) => !ZONE_CARD_PROPOSALS[c].text || !(c in ZONE_EFFECTS) || c in ZONE_EFFECTS_NUOVE_LEVE)).toEqual([]);
     expect(Object.keys(ZONE_EFFECTS_NUOVE_LEVE).sort()).toEqual(WITH_EFFECT);
   });
 

@@ -167,3 +167,17 @@ describe("zone effects (Alfa and Omega)", () => {
     expect(addToken(g, "a", 2, "Agente", 2)).toBeNull();
   });
 });
+
+describe("zone catalog", () => {
+  const all = Object.entries(ZONE_CARD_PROPOSALS);
+
+  it("gives every character an effect, with its text and its behaviour (the Delta too, since 6 December 2026)", () => {
+    expect(all.length).toBeGreaterThanOrEqual(411);
+    expect(all.filter(([code, p]) => !p.text || !p.when || !p.kind || !(code in ZONE_EFFECTS)).map(([code]) => code)).toEqual([]);
+    expect(Object.keys(ZONE_EFFECTS).filter((code) => !(code in ZONE_CARD_PROPOSALS))).toEqual([]);
+  });
+
+  it("uses the mode's words, never Forza or Energia for its values", () => {
+    for (const [, p] of all) expect(p.text).not.toMatch(/\d+ (Forza|Energia)|(Forza|Energia) \d/);
+  });
+});

@@ -1,5 +1,5 @@
 // Modalità a zone (docs/ZONES.md): the effects of the Nuove leve (P371-P411, the Gamma, Beta,
-// Alfa and Omega among P352-P411; the Delta have none), one per card code. The Italian text of
+// Alfa and Omega among P352-P411; the Delta's are in zones-effects-delta-*.ts), one per card code. The Italian text of
 // each is in zones-cards.ts; the comment repeats it in short.
 
 import { otherSide } from "./match.ts";
