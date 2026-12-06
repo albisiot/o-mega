@@ -18,7 +18,7 @@ Il 28 novembre 2026 l'utente ha chiesto una modalità «nello stile» dei giochi
 | Posta in gioco | **Nessuna** per ora: niente carte, Fama o monete in palio. Si può aggiungere dopo |
 
 **Decisioni del 6 dicembre 2026:**
-- **Anche le Delta avranno un effetto** (semplice), con meno Presenza in cambio: da scrivere per le 132 Delta e da verificare col simulatore. Finché non c'è, le Delta restano senza effetto.
+- **Anche le Delta hanno un effetto** (semplice), con 1 di Presenza in meno in cambio: scritti il 6 dicembre per tutte le 132 Delta (`zones-effects-delta-heroes.ts`, `-villains.ts`, `-neutrals.ts`); vedi Risultati.
 - Confermati: nessun effetto identico due volte nella stessa fazione; ogni effetto richiama la storia o il Potere del personaggio.
 - **Affinità confermata** così com'è (8 o più, +1 per abilità, al massimo +3).
 - **Carte fuori misura** (P231, P288, Scavo e Pastore intorno al 60%, P118 al 38%): nessun ritocco ora, si corregge dall'EDITOR guardando le partite vere.
@@ -40,7 +40,7 @@ Fasce di Costo per rarità e Presenza di partenza, **dopo la correzione del 30 n
 
 | Rarità | Costo | Presenza per Costo |
 |---|---|---|
-| Delta (senza effetto) | 1-3 | 1→3, 2→4, 3→6 |
+| Delta (effetto semplice) | 1-3 | 1→2, 2→3, 3→5 (fino al 6 dicembre, senza effetto: 1→3, 2→4, 3→6) |
 | Gamma | 1-4 | 1→3, 2→4, 3→6, 4→7 |
 | Beta | 1-4 | 1→4, 2→6, 3→7, 4→9 |
 | Alfa | 2-5 | 2→7, 3→9, 4→10, 5→12 |
@@ -50,20 +50,23 @@ Dentro la fascia costano di più i personaggi più fisici (somma di Forza, Veloc
 
 Costi nel catalogo (411 personaggi, con le Nuove leve): 102 carte da 1, 99 da 2, 111 da 3, 81 da 4, 18 da 5; nessuna da 6. Prima delle Nuove leve: 89, 83, 97, 66, 16 (la proposta prima della correzione: 70, 76, 89, 60, 40, 16).
 
-**Nuove leve (P352-P411, 5 dicembre 2026):** stesse fasce; dentro la fascia il Costo segue il percentile di Corpo del personaggio fra le carte già esistenti della sua rarità. Le 19 Delta (P352-P370) non hanno effetto. Provata e **non** applicata: le Delta da 1 di Costo a Presenza 4 (dentro le Delta da 43,8% a 48,4%, ma nei mazzi misti le Delta superavano le Gamma); l'utente ha deciso di lasciarle come sono.
+**Nuove leve (P352-P411, 5 dicembre 2026):** stesse fasce; dentro la fascia il Costo segue il percentile di Corpo del personaggio fra le carte già esistenti della sua rarità. Le 19 Delta (P352-P370) hanno avuto l'effetto il 6 dicembre con le altre Delta. Provata e **non** applicata: le Delta da 1 di Costo a Presenza 4 (dentro le Delta da 43,8% a 48,4%, ma nei mazzi misti le Delta superavano le Gamma); l'utente ha deciso di lasciarle come sono.
 
 ## Effetti
 
-279 effetti, uno per ogni Gamma, Beta, Alfa e Omega (238 + 41 delle Nuove leve, in `zones-effects-nuove-leve.ts`). Dati e testi: `packages/game-engine/src/zones-cards.ts` (Costo, Presenza, momento, tipo, testo); comportamento: `zones-effects-*.ts`, una funzione per carta, chiave = codice della carta. Nel gioco valgono i numeri della tabella `zone_cards` (vedi Fase 1); quelli del file sono la proposta di partenza e il simulatore.
+411 effetti, uno per personaggio: 279 per Gamma, Beta, Alfa e Omega (238 + 41 delle Nuove leve, in `zones-effects-nuove-leve.ts`) e 132 semplici per le Delta (dal 6 dicembre, un file per fazione). Dati e testi: `packages/game-engine/src/zones-cards.ts` (Costo, Presenza, momento, tipo, testo); comportamento: `zones-effects-*.ts`, una funzione per carta, chiave = codice della carta. Nel gioco valgono i numeri della tabella `zone_cards` (vedi Fase 1); quelli del file sono la proposta di partenza e il simulatore.
 
-| Tipo | Carte | Tipo | Carte |
+| Tipo | Carte (di cui Delta) | Tipo | Carte (di cui Delta) |
 |---|---|---|---|
-| Rinforzo | 91 | Regola di quartiere | 12 |
-| Indebolire | 35 | Silenzio | 10 |
-| Spostare | 27 | Ritorno | 9 |
-| Mondo O-MEGA | 23 | Aiuti (pedine), Mano, Copia | 8 ciascuno |
-| Informazione | 19 | Eliminare | 7 |
-| Protezione | 16 | Energia/Carica | 6 |
+| Rinforzo | 136 (45) | Regola di quartiere | 15 (3) |
+| Indebolire | 63 (28) | Mano | 13 (5) |
+| Mondo O-MEGA | 50 (27) | Energia/Carica | 11 (5) |
+| Spostare | 39 (12) | Silenzio | 10 |
+| Informazione | 24 (5) | Ritorno | 9 |
+| Protezione | 18 (2) | Aiuti (pedine), Copia | 8 ciascuno |
+| | | Eliminare | 7 |
+
+Le Delta hanno effetti di una sola frase, con al più una condizione e un valore intorno a +1/+2 Presenza; mai eliminare, copiare, silenziare o creare pedine.
 
 **Termini dei testi:**
 - **Famiglia di una carta:** la famiglia (Corpo, Mente, Potere, Mestiere) con la somma più alta delle sue tre abilità; a parità, la prima in quest'ordine.
@@ -121,6 +124,12 @@ Prime simulazioni, 30 novembre 2026, con i numeri prima della correzione (seme 1
 - **Nei mazzi misti la correzione funziona** e regge su due semi: le carte vincono in ordine di rarità, da 48% a 56-57%.
 - **Gli scontri «tutto di una rarità» restano storti** (800 partite): Gamma/Delta 80,5%, Beta/Gamma 84,5%, Alfa/Beta 45,4%, Omega/Alfa 47,4%. Un mazzo di sole Beta batte uno di sole Alfa: dipende dalla curva dei Costi (le Alfa costano ancora 2-5). Da tenere d'occhio se i giocatori costruiscono mazzi di una sola rarità.
 - **Dentro la propria rarità** (800 partite) le carte stanno quasi tutte fra il 40% e il 62%. Fuori: le Delta da 1 di Costo (33-40%) contro quelle da 3 (60-67%), cioè le Delta da 1 hanno poca Presenza; Gamma P118 (38%); Omega P231 (60%) e Alfa P288 (61%) un po' forti.
+
+**Effetti delle Delta (6 dicembre 2026, 3000 partite per seme, semi 1 e 2):**
+- **Nei mazzi misti l'ordine regge:** Delta 47,5% / 47,0%, Gamma 48,1% / 48,6%, Beta 51,7% / 51,5%, Alfa 54,9% / 54,8%, Omega 56,2% / 57,1% (prima, Delta senza effetto: 47,3, 48,8, 50,9, 55,1, 56,3 sul seme 1).
+- **Mazzi di sole Gamma contro sole Delta:** vince la Gamma 86,0% (prima 81,5%). Le altre coppie non cambiano.
+- **Dentro le Delta** (800 partite) lo squilibrio di Costo resta e cresce: le Delta da 1 (Presenza 2) vincono 31-41%, quelle da 3 (Presenza 5) 58-66%. Le più forti: P270 Ruba 1 Presenza (66%), P265, P294, P305, P358, P354 (60-65%). Le più deboli: P068 (31%), P061 (34%), P011, P361, P364, P003, P362 (37-39%).
+- **Provata e non applicata:** Delta da 1 a Presenza 3 e da 3 a Presenza 4 (`--bonus delta1=1,delta3=-1`): l'ordine fra rarità resta (Delta 47,2 / 47,6 contro Gamma 48,3 / 48,0), ma dentro le Delta cambia poco (38-67%).
 
 **Limiti:** i bot sono golosi (non prevedono l'avversario), le scelte dentro gli effetti sono automatiche e le regole delle Minacce (modificatori) non agiscono ancora; 400 partite danno circa ±2-3 punti di errore.
 
