@@ -28,3 +28,5 @@ export * from "./zones-ai.ts";
 export * from "./zones-cards.ts";
 export * from "./zones-effects.ts";
 export * from "./zones-match.ts";
+export * from "./zones-choice.ts";
+export * from "./zones-intel.ts";

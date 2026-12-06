@@ -23,6 +23,7 @@ import {
   type ZoneGame,
   type ZoneUnit,
 } from "./zones.ts";
+import { seeDeckTop } from "./zones-intel.ts";
 
 const foes = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, otherSide(self.side));
 const friends = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, self.side).filter((u) => u !== self);
@@ -236,8 +237,10 @@ export const ZONE_EFFECTS_DELTA_VILLAINS: ZoneEffects = {
   },
   // Macigno: +2 while this district's threat asks for Forza.
   P266: threatBoost(["FOR"], 2),
-  // Anagrafe: looks at the top 3 cards of the opponent's deck (information only).
-  P267: {},
+  // Anagrafe: looks at the top 3 cards of the opponent's deck (shown on the player's screen).
+  P267: {
+    arrive: (g, self) => seeDeckTop(g, self, 3, false),
+  },
   // Vernice: if it arrives in turn 5 or 6, +2.
   P299: onTurn((t) => t >= 5, 2),
   // Zolfo: +2 while this district's threat asks for Energia.

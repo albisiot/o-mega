@@ -30,6 +30,7 @@ import {
   type ZoneGame,
   type ZoneUnit,
 } from "./zones.ts";
+import { peekNextThreat, seeDeckTop, seeHandCardBy, seeHandCosts, seeRandomHandCards } from "./zones-intel.ts";
 
 const foes = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, otherSide(self.side));
 const friends = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, self.side).filter((u) => u !== self);
@@ -102,8 +103,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
       if (n) add(self, n);
     },
   },
-  // P037: looks at a random card in the opponent's hand (information only).
-  P037: {},
+  // P037: looks at a random card in the opponent's hand (shown on the player's screen).
+  P037: {
+    arrive: (g, self) => seeRandomHandCards(g, self, 1),
+  },
   // P038: +2 while this district's threat asks for Percezione.
   P038: threatBoost(["PER"], 2),
   // P039: if it arrives in turn 6, +2.
@@ -118,8 +121,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
   P069: {
     ongoing: (g, self, add) => add(self, threatRequires(g, self.zone, "ENE") ? 4 : -1),
   },
-  // P070: looks at the dearest card in the opponent's hand (information only).
-  P070: {},
+  // P070: looks at the dearest card in the opponent's hand (shown on the player's screen).
+  P070: {
+    arrive: (g, self) => seeHandCardBy(g, self, (x, y) => y.card.cost + y.costDelta - (x.card.cost + x.costDelta)),
+  },
   // P071: eliminates another of your cards here (the weakest) and takes +3.
   P071: {
     arrive: (g, self) => {
@@ -161,8 +166,12 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
       if (n) add(self, n);
     },
   },
-  // P088: looks at the next hidden threat (information only).
-  P088: {},
+  // P088: looks at the next hidden threat (shown on the player's screen).
+  P088: {
+    arrive: (g, self) => {
+      peekNextThreat(g, self);
+    },
+  },
   // P097: if it arrives in turn 1, +3.
   P097: onTurn((t) => t === 1, 3),
   // P098: takes the written Presenza of another of your cards here, if higher.
@@ -236,8 +245,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
       if (n) changePresence(g, self, n, self);
     },
   },
-  // P128: looks at 2 random cards in the opponent's hand (information only).
-  P128: {},
+  // P128: looks at 2 random cards in the opponent's hand (shown on the player's screen).
+  P128: {
+    arrive: (g, self) => seeRandomHandCards(g, self, 2),
+  },
   // P136: never loses more than 1 Presenza in all.
   P136: {
     guardLoss: (_g, self, target, delta) => (target === self ? Math.max(delta, -Math.max(0, 1 - (self.memo.lost ?? 0))) : delta),
@@ -259,8 +270,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
       for (const u of foes(g, self)) if (u.faction === "heroes") add(u, -1);
     },
   },
-  // P159: looks at the rarest card in the opponent's hand (information only).
-  P159: {},
+  // P159: looks at the rarest card in the opponent's hand (shown on the player's screen).
+  P159: {
+    arrive: (g, self) => seeHandCardBy(g, self, (x, y) => y.card.rarityRank - x.card.rarityRank),
+  },
   // P160: +2 while you have at least 2 Mente-family cards in play.
   P160: {
     ongoing: (g, self, add) => {
@@ -298,8 +311,11 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
       if (card && putIntoPlay(g, self.side, self.zone, card)) st.eliminated = st.eliminated.filter((u) => u !== gone);
     },
   },
-  // P164: looks at the card the opponent drew last (information only).
-  P164: {},
+  // P164: looks at the card the opponent drew last (shown on the player's screen).
+  P164: {
+    // The most recent card in the hand is the last one in (drawn or given back).
+    arrive: (g, self) => seeHandCardBy(g, self, (x, y) => y.hid - x.hid),
+  },
   // P165: +2 while this district holds cards of all 3 factions (either side).
   P165: {
     ongoing: (g, self, add) => {
@@ -363,8 +379,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
       changePresence(g, self, 2, self);
     },
   },
-  // P202: looks at the top 2 cards of the opponent's deck (information only).
-  P202: {},
+  // P202: looks at the top 2 cards of the opponent's deck (shown on the player's screen).
+  P202: {
+    arrive: (g, self) => seeDeckTop(g, self, 2, false),
+  },
   // P203: when the opponent eliminates one of your cards, +2.
   P203: {
     react: (g, self, ev) => {
@@ -460,16 +478,20 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
     guard: (_g, self, action, target, by) =>
       action === "move" && target !== self && target.side === self.side && target.zone === self.zone && by !== null && by !== self.side,
   },
-  // P246: looks at the Costo of every card in the opponent's hand (information only).
-  P246: {},
+  // P246: looks at the Costo of every card in the opponent's hand (shown on the player's screen).
+  P246: {
+    arrive: (g, self) => seeHandCosts(g, self),
+  },
   // P247: +3 while it is your only card here.
   P247: {
     ongoing: (g, self, add) => {
       if (friends(g, self).length === 0) add(self, 3);
     },
   },
-  // P248: looks at the card with the most Presenza in the opponent's hand (information only).
-  P248: {},
+  // P248: looks at the card with the most Presenza in the opponent's hand (shown on the player's screen).
+  P248: {
+    arrive: (g, self) => seeHandCardBy(g, self, (x, y) => y.card.presence + y.bonus - (x.card.presence + x.bonus)),
+  },
   // P249: +2 while this district's threat asks for Forza or Resistenza.
   P249: threatBoost(["FOR", "RES"], 2),
   // P250: at the end of the turn, +1 if you are losing this district by 1 or 2.
@@ -541,8 +563,10 @@ export const ZONE_EFFECTS_GAMMA: ZoneEffects = {
   },
   // P280: if it arrives in turn 3, +2.
   P280: onTurn((t) => t === 3, 2),
-  // P311: stays hidden from the opponent until the end of the turn after it arrives (information only).
-  P311: {},
+  // P311: stays hidden from the opponent until the end of the turn after it arrives (shown on the player's screen).
+  P311: {
+    hides: (g, self, unit) => unit === self && g.s.turn <= self.turn + 1,
+  },
   // P312: your Costo 1-2 cards here cannot be eliminated.
   P312: {
     guard: (_g, self, action, target) =>

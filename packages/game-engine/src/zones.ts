@@ -79,7 +79,25 @@ export type ZoneMark =
   | { kind: "cost"; side: Side; turn: number; delta: number; hid?: number }
   | { kind: "no_play"; side: Side | null; zone: number; turn: number | null; maxCost?: number }
   | { kind: "silence_next"; side: Side; zone: number; turn: number | null; count: number | null; arriveOnly?: boolean }
-  | { kind: "next_boost"; side: Side; zone: number | null; delta: number };
+  | { kind: "next_boost"; side: Side; zone: number | null; delta: number }
+  /** `side` sees every card the other side draws (Brusio). */
+  | { kind: "watch_draws"; side: Side };
+
+/**
+ * Something a side has seen thanks to an effect, kept for the player's screen (the bots do not
+ * use it). `source`: the card whose effect showed it.
+ */
+export type ZoneIntel =
+  /** Cards of the other side's hand (`all`: the whole hand). */
+  | { kind: "hand"; turn: number; source: string; codes: string[]; all?: boolean }
+  /** The Costo of every card in the other side's hand. */
+  | { kind: "hand_costs"; turn: number; source: string; costs: number[] }
+  /** The top cards of a deck (`own`: the seer's own deck). */
+  | { kind: "deck"; turn: number; source: string; codes: string[]; own: boolean }
+  /** A card the other side drew. */
+  | { kind: "draw"; turn: number; source: string; codes: string[] }
+  /** The threat of a district not revealed yet. */
+  | { kind: "threat"; turn: number; source: string; zone: number };
 
 export type ZoneSideState = {
   deck: ZoneCard[];
@@ -106,9 +124,12 @@ export type ZoneState = {
   nextUid: number;
   nextOrder: number;
   log: ZoneLogEntry[];
+  /** What each side has seen thanks to the effects (ZoneIntel). */
+  seen: Record<Side, ZoneIntel[]>;
 };
 
-export type ZoneLogEntry = { turn: number; text: string };
+/** A line of the match's log; `uid`: the unit it is about, to cover it for whoever cannot see it. */
+export type ZoneLogEntry = { turn: number; text: string; uid?: number };
 
 export type ZoneEvent =
   /** A card was revealed into a district (before its arrival effect). */
@@ -142,6 +163,8 @@ export type ZoneEffect = {
   playRule?: (g: ZoneGame, self: ZoneUnit, side: Side, zone: number, card: ZoneCard) => { blocked?: boolean; costDelta?: number } | null;
   /** Who takes a tied district (null: nobody's rule). */
   tieBreak?: (g: ZoneGame, self: ZoneUnit, zone: number) => Side | null;
+  /** True: the other side sees `unit` face down (Caligine, P311). */
+  hides?: (g: ZoneGame, self: ZoneUnit, unit: ZoneUnit) => boolean;
   /** Its Presenza never changes (Pressa). */
   fixed?: boolean;
   /** It may be played into a full district (Lattice). */
@@ -154,8 +177,32 @@ export type ZoneEffect = {
 
 export type ZoneEffects = Record<string, ZoneEffect>;
 
-/** The game: plain state (cloned by the bots) plus the effects and the generator. */
-export type ZoneGame = { s: ZoneState; fx: ZoneEffects; rng: Rng };
+/**
+ * A side's own choices inside the effects (a person playing): given the options, returns the one
+ * picked, or null for none (only when `mustPick` is false). Without one the engine picks the
+ * best for the card's owner (zones-ai.ts bestOption).
+ */
+export type ZoneDecider = (g: ZoneGame, request: ZoneChoiceRequest) => unknown;
+
+/** A choice an effect asks: the options, and how each changes a copy of the game (for its preview). */
+export type ZoneChoiceRequest = {
+  side: Side;
+  options: unknown[];
+  mustPick: boolean;
+  apply?: (copy: ZoneGame, option: unknown) => void;
+  /** Labels the board cannot show (a card of a hand or of a deck). */
+  labels?: ZoneOptionLabel[];
+};
+
+/** What an option is about when it changes nothing on the board. */
+export type ZoneOptionLabel = { kind: "hand_card"; code: string; side: Side } | { kind: "deck_bottom"; code: string } | { kind: "keep" };
+
+/**
+ * The game: plain state (cloned by the bots) plus the effects and the generator. `decide`: the
+ * sides whose choices a person makes; `acting`: the unit whose effect is running. Neither is
+ * copied by cloneZoneGame, so the bots' tries on copies always pick for themselves.
+ */
+export type ZoneGame = { s: ZoneState; fx: ZoneEffects; rng: Rng; decide?: Partial<Record<Side, ZoneDecider>>; acting?: ZoneUnit | null };
 
 export type ZonePlay = { hid: number; zone: number };
 
@@ -206,6 +253,7 @@ export function createZoneGame(input: {
     nextUid: 1,
     nextOrder: 1,
     log: [],
+    seen: { a: [], b: [] },
   };
   const g: ZoneGame = { s, fx: input.effects, rng };
   for (const sd of SIDES) for (let i = 0; i < rules.startingHand; i++) drawCard(g, sd);
@@ -221,7 +269,11 @@ export function drawCard(g: ZoneGame, side: Side): ZoneHandCard | null {
   const st = g.s.sides[side];
   if (st.deck.length === 0 || st.hand.length >= g.s.rules.handLimit) return null;
   const card = st.deck.shift()!;
-  return addToHand(g, side, card);
+  const entry = addToHand(g, side, card);
+  for (const m of g.s.marks) {
+    if (m.kind === "watch_draws" && m.side !== side && entry) see(g, m.side, { kind: "draw", turn: g.s.turn, source: "P328", codes: [card.code] });
+  }
+  return entry;
 }
 
 export function addToHand(g: ZoneGame, side: Side, card: ZoneCard, costDelta = 0, bonus = 0): ZoneHandCard | null {
@@ -397,8 +449,30 @@ export function strongest(g: ZoneGame, units: ZoneUnit[], least = false): ZoneUn
 // Actions the effects use
 // ---------------------------------------------------------------------------
 
-export function log(g: ZoneGame, text: string): void {
-  g.s.log.push({ turn: g.s.turn, text });
+export function log(g: ZoneGame, text: string, uid?: number): void {
+  g.s.log.push(uid === undefined ? { turn: g.s.turn, text } : { turn: g.s.turn, text, uid });
+}
+
+/** Keeps what `side` has just seen (ZoneIntel). */
+export function see(g: ZoneGame, side: Side, intel: ZoneIntel): void {
+  g.s.seen[side].push(intel);
+}
+
+/** Whether `viewer` sees `unit` face down (an effect of its owner hides it). Never once the match is over. */
+export function isHiddenFrom(g: ZoneGame, unit: ZoneUnit, viewer: Side): boolean {
+  if (unit.side === viewer || !isInPlay(g, unit)) return false;
+  return activeEffects(g).some(([u, e]) => u.side === unit.side && !!e.hides?.(g, u, unit));
+}
+
+/** Runs `fn` as the effect of `unit` (so that a choice it asks knows its card). */
+export function acting<T>(g: ZoneGame, unit: ZoneUnit, fn: () => T): T {
+  const before = g.acting ?? null;
+  g.acting = unit;
+  try {
+    return fn();
+  } finally {
+    g.acting = before;
+  }
 }
 
 export function emit(g: ZoneGame, event: ZoneEvent, extra: ZoneUnit[] = []): void {
@@ -408,7 +482,8 @@ export function emit(g: ZoneGame, event: ZoneEvent, extra: ZoneUnit[] = []): voi
     const e = u.effect && !u.silenced && g.fx[u.effect];
     if (!e || !e.react) continue;
     if (isInPlay(g, u) && g.s.districts[u.zone].silenced) continue;
-    e.react(g, u, event);
+    const react = e.react;
+    acting(g, u, () => react(g, u, event));
   }
 }
 
@@ -447,7 +522,7 @@ export function eliminate(g: ZoneGame, target: ZoneUnit, by: Side | null): boole
   const wasActive = isActive(g, target);
   removeUnit(g, target);
   if (target.code) g.s.sides[target.side].eliminated.push(target);
-  log(g, `${target.name} eliminata`);
+  log(g, `${target.name} eliminata`, target.uid);
   emit(g, { type: "left", unit: target, from: zone });
   emit(g, { type: "eliminated", unit: target, zone, by }, wasActive ? [target] : []);
   return true;
@@ -466,7 +541,7 @@ export function moveUnit(g: ZoneGame, target: ZoneUnit, to: number, by: Side | n
   if (!canMoveTo(g, target, to, by)) return false;
   const from = target.zone;
   target.zone = to;
-  log(g, `${target.name} spostata nel quartiere ${to + 1}`);
+  log(g, `${target.name} spostata nel quartiere ${to + 1}`, target.uid);
   emit(g, { type: "left", unit: target, from });
   emit(g, { type: "moved", unit: target, from, to, by });
   return true;
@@ -645,14 +720,15 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
   const unit = makeUnit(g, side, play.zone, entry.card);
   unit.bonus = entry.bonus;
   g.s.units.push(unit);
-  log(g, `${side}: ${unit.name} nel quartiere ${play.zone + 1}`);
+  log(g, `${side}: ${unit.name} nel quartiere ${play.zone + 1}`, unit.uid);
   const marks = consumeSilenceMarks(g, unit);
   if (marks.silenced) unit.silenced = true;
   consumeBoosts(g, unit);
   emit(g, { type: "arrived", unit });
   const e = effectOf(g, unit);
   if (e?.arrive && !marks.arriveBlocked && isInPlay(g, unit)) {
-    e.arrive(g, unit);
+    const arrive = e.arrive;
+    acting(g, unit, () => arrive(g, unit));
     st.lastArrivalEffect = unit.effect;
     emit(g, { type: "arrive_effect", unit });
   }
@@ -666,7 +742,8 @@ export function resolveZoneTurn(g: ZoneGame, plays: Record<Side, ZonePlay[]>): v
   const ordered = [...g.s.units].sort((x, y) => x.order - y.order);
   for (const u of ordered) {
     if (!isInPlay(g, u)) continue;
-    effectOf(g, u)?.endTurn?.(g, u);
+    const endTurn = effectOf(g, u)?.endTurn;
+    if (endTurn) acting(g, u, () => endTurn(g, u));
   }
   g.s.marks = g.s.marks.filter((m) => !("turn" in m) || m.turn === null || m.turn > g.s.turn);
 }

@@ -79,8 +79,13 @@ describe("zone effects (Neutral Delta)", () => {
     expect(Object.keys(DELTA_COST)).toHaveLength(40);
   });
 
-  it("Wardmother is information only", () => {
-    expect(ZONE_EFFECTS_DELTA_NEUTRALS.P004).toEqual({});
+  it("Wardmother shows its owner the next threat still covered", () => {
+    const g = game();
+    g.s.turn = 1;
+    g.s.districts[0].revealed = true;
+    play(g, "a", 0, delta("P004"));
+    expect(g.s.seen.a).toEqual([{ kind: "threat", turn: 1, source: "P004", zone: 1 }]);
+    expect(g.s.seen.b).toEqual([]);
   });
 
   it("Ephemeris takes +2 only when it arrives in turn 6", () => {

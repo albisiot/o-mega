@@ -32,6 +32,7 @@ import {
   type ZoneGame,
   type ZoneUnit,
 } from "./zones.ts";
+import { peekNextThreat, seeRandomHandCards } from "./zones-intel.ts";
 
 const foes = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, otherSide(self.side));
 const friends = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, self.side).filter((u) => u !== self);
@@ -130,8 +131,10 @@ export const ZONE_EFFECTS_BETA: ZoneEffects = {
       if (pick) steal(g, pick);
     },
   },
-  // Actuary: looks at 2 random cards in the opponent's hand (information only).
-  P047: {},
+  // Actuary: looks at 2 random cards in the opponent's hand (shown on the player's screen).
+  P047: {
+    arrive: (g, self) => seeRandomHandCards(g, self, 2),
+  },
   // Hapax: +2 while this district's threat requires 3 abilities or fewer.
   P048: {
     ongoing: (g, self, add) => {
@@ -363,8 +366,8 @@ export const ZONE_EFFECTS_BETA: ZoneEffects = {
   // Inhumer: looks at the next hidden threat; if it is level 4 or more, +2.
   P211: {
     arrive: (g, self) => {
-      const next = g.s.districts.find((d) => !d.revealed);
-      if (next && next.threat.level >= 4) changePresence(g, self, 2, self);
+      const zone = peekNextThreat(g, self);
+      if (zone !== null && g.s.districts[zone].threat.level >= 4) changePresence(g, self, 2, self);
     },
   },
   // Warren: +2 while you have more cards here than the opponent.
@@ -509,8 +512,12 @@ export const ZONE_EFFECTS_BETA: ZoneEffects = {
       if (level === 5 || level === 6) changePresence(g, self, 3, self);
     },
   },
-  // Brusio: sees every card the opponent draws for the rest of the match (information only).
-  P328: {},
+  // Brusio: sees every card the opponent draws for the rest of the match (shown on the player's screen).
+  P328: {
+    arrive: (g, self) => {
+      if (!g.s.marks.some((m) => m.kind === "watch_draws" && m.side === self.side)) addMark(g, { kind: "watch_draws", side: self.side });
+    },
+  },
   // Caleido: +2 while your cards here include all 3 factions.
   P329: {
     ongoing: (g, self, add) => {

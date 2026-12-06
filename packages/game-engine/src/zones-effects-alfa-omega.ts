@@ -2,7 +2,7 @@
 // code. The Italian text of each is in zones-cards.ts; the comment repeats it in short.
 
 import { otherSide } from "./match.ts";
-import { bestDistrictFor, bestOption, unitByUid } from "./zones-ai.ts";
+import { askChoice, bestDistrictFor, bestOption, hasDecider, unitByUid } from "./zones-ai.ts";
 import {
   addMark,
   addToHand,
@@ -29,6 +29,7 @@ import {
   type ZoneGame,
   type ZoneUnit,
 } from "./zones.ts";
+import { peekNextThreat, seeDeckTop, seeWholeHand } from "./zones-intel.ts";
 
 const foes = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, otherSide(self.side));
 const friends = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, self.side).filter((u) => u !== self);
@@ -56,9 +57,17 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
   // Moth: a card in the opponent's hand costs 1 more in their next turn (the dearest).
   P053: {
     arrive: (g, self) => {
-      const hand = g.s.sides[otherSide(self.side)].hand;
-      const target = [...hand].sort((x, y) => y.card.cost - x.card.cost)[0];
-      if (target) addMark(g, { kind: "cost", side: otherSide(self.side), turn: g.s.turn + 1, delta: 1, hid: target.hid });
+      const foe = otherSide(self.side);
+      const hand = g.s.sides[foe].hand;
+      seeWholeHand(g, self);
+      if (hand.length === 0) return;
+      // A person picks the card; the bot the dearest.
+      let target = [...hand].sort((x, y) => y.card.cost - x.card.cost)[0];
+      if (hasDecider(g, self.side)) {
+        const hid = askChoice(g, self.side, hand.map((h) => h.hid), hand.map((h) => ({ kind: "hand_card" as const, code: h.card.code, side: foe })), true);
+        target = hand.find((h) => h.hid === hid) ?? target;
+      }
+      if (target) addMark(g, { kind: "cost", side: foe, turn: g.s.turn + 1, delta: 1, hid: target.hid });
     },
   },
   // Vera Kross: when eliminated or sent back to hand, back in hand with +2 for the rest of the match.
@@ -114,10 +123,15 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
   // Sibilla: looks at the next threat and the top 2 of your deck; sends to the bottom those not worth keeping.
   P103: {
     arrive: (g, self) => {
+      peekNextThreat(g, self);
+      seeDeckTop(g, self, 2, true);
       const deck = g.s.sides[self.side].deck;
       const top = deck.slice(0, 2);
-      const keep = top.filter((c) => c.cost >= Math.min(6, g.s.turn + 1) - 2);
-      const drop = top.filter((c) => !keep.includes(c));
+      // A person decides card by card; the bot keeps what it can play soon.
+      const drop = hasDecider(g, self.side)
+        ? top.filter((c) => askChoice(g, self.side, ["bottom"], [{ kind: "deck_bottom", code: c.code }]) === "bottom")
+        : top.filter((c) => c.cost < Math.min(6, g.s.turn + 1) - 2);
+      const keep = top.filter((c) => !drop.includes(c));
       g.s.sides[self.side].deck = [...keep, ...deck.slice(2), ...drop];
     },
   },
@@ -253,6 +267,7 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
   // Epigrafe: looks at the next threat, then may move one of your cards.
   P287: {
     arrive: (g, self) => {
+      peekNextThreat(g, self);
       const options: [number, number][] = [];
       for (const u of unitsOf(g, self.side)) for (let z = 0; z < g.s.districts.length; z++) if (z !== u.zone) options.push([u.uid, z]);
       const pick = bestOption(g, self.side, options, (copy, [uid, z]) => {
@@ -460,8 +475,10 @@ export const ZONE_EFFECTS_ALFA_OMEGA: ZoneEffects = {
       if (eliminate(g, t, self.side) && p > 0) changePresence(g, self, p, self);
     },
   },
-  // Caligine: your cards here stay hidden from the opponent (information only).
-  P260: {},
+  // Caligine: your cards here stay hidden from the opponent (shown on the player's screen).
+  P260: {
+    hides: (_g, self, unit) => unit.side === self.side && unit.zone === self.zone,
+  },
   // Interregno: the ongoing effects of your other cards here count double.
   P261: { doublesOngoing: true },
   // Millenario: changes this district's threat for one of 3 of Nuova Megara.

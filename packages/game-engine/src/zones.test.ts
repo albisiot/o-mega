@@ -2,15 +2,19 @@ import { describe, expect, it } from "vitest";
 import { mulberry32 } from "./rng.ts";
 import type { AbilityFamilies, Side, Threat } from "./types.ts";
 import {
+  addToHand,
   addToken,
   changePresence,
   computeBoard,
   createZoneGame,
+  drawCard,
   eliminate,
+  isHiddenFrom,
   isZoneGameOver,
   makeUnit,
   moveUnit,
   resolveZoneTurn,
+  revealPlay,
   startZoneTurn,
   validateZonePlays,
   zonePlayCost,
@@ -23,6 +27,7 @@ import {
 import { chooseZoneBotPlays } from "./zones-ai.ts";
 import { ZONE_CARD_PROPOSALS } from "./zones-cards.ts";
 import { ZONE_EFFECTS } from "./zones-effects.ts";
+import { ZoneChoiceNeeded, zoneAnswerDecider } from "./zones-choice.ts";
 
 const RULES: ZoneRules = { turns: 6, zones: 3, slots: 4, deckSize: 12, startingHand: 3, handLimit: 7, affinity: { min: 8, perAbility: 1, max: 3 } };
 const FAMILIES: AbilityFamilies = {
@@ -181,3 +186,128 @@ describe("zone catalog", () => {
     for (const [, p] of all) expect(p.text).not.toMatch(/\d+ (Forza|Energia)|(Forza|Energia) \d/);
   });
 });
+
+describe("zone information effects", () => {
+  /** Plays a card from the hand as a normal reveal (its arrival effect runs). */
+  function play(g: ZoneGame, side: Side, zone: number, c: ZoneCard) {
+    const entry = addToHand(g, side, c)!;
+    return revealPlay(g, side, { hid: entry.hid, zone })!;
+  }
+  const foeHand = (g: ZoneGame) => g.s.sides.b.hand.map((h) => h.card.code);
+
+  it("look at cards of the opponent's hand: at random, the dearest, the rarest, the strongest, the last drawn", () => {
+    const g = game(ZONE_EFFECTS);
+    g.s.turn = 2;
+    play(g, "a", 0, card("P047", 1, 4));
+    const two = g.s.seen.a[0];
+    expect(two).toMatchObject({ kind: "hand", source: "P047", turn: 2 });
+    expect(two.kind === "hand" && two.codes.length === 2 && two.codes.every((c) => foeHand(g).includes(c))).toBe(true);
+    const hand = g.s.sides.b.hand;
+    hand[0].card = card("rare", 1, 9, { FOR: 1 }, "villains", 5);
+    play(g, "a", 1, card("P070", 1, 3));
+    play(g, "a", 1, card("P159", 1, 3));
+    play(g, "a", 1, card("P248", 1, 3));
+    const dearest = [...hand].sort((x, y) => y.card.cost - x.card.cost || x.hid - y.hid)[0].card.code;
+    expect(g.s.seen.a.slice(1).map((i) => (i.kind === "hand" ? i.codes : []))).toEqual([[dearest], ["rare"], ["rare"]]);
+    drawCard(g, "b");
+    play(g, "a", 2, card("P164", 1, 3));
+    expect(g.s.seen.a.at(-1)).toMatchObject({ kind: "hand", codes: [hand.at(-1)!.card.code] });
+  });
+
+  it("look at the Costo of the whole hand and at the top of the opponent's deck", () => {
+    const g = game(ZONE_EFFECTS);
+    play(g, "a", 0, card("P246", 1, 3));
+    play(g, "a", 0, card("P202", 1, 3));
+    expect(g.s.seen.a[0]).toMatchObject({ kind: "hand_costs", costs: g.s.sides.b.hand.map((h) => h.card.cost) });
+    expect(g.s.seen.a[1]).toMatchObject({ kind: "deck", own: false, codes: g.s.sides.b.deck.slice(0, 2).map((c) => c.code) });
+  });
+
+  it("Brusio sees every card the opponent draws from then on, once", () => {
+    const g = game(ZONE_EFFECTS);
+    play(g, "a", 0, card("P328", 2, 5));
+    play(g, "a", 1, card("P328", 2, 5));
+    const next = g.s.sides.b.deck[0].code;
+    drawCard(g, "b");
+    drawCard(g, "a");
+    expect(g.s.seen.a).toEqual([{ kind: "draw", turn: 0, source: "P328", codes: [next] }]);
+  });
+
+  it("P311 stays covered for the opponent until the end of the turn after it arrives; Caligine covers its district", () => {
+    const g = game(ZONE_EFFECTS);
+    g.s.turn = 2;
+    const shy = play(g, "b", 0, card("P311", 2, 4));
+    expect(isHiddenFrom(g, shy, "a")).toBe(true);
+    expect(isHiddenFrom(g, shy, "b")).toBe(false);
+    g.s.turn = 3;
+    expect(isHiddenFrom(g, shy, "a")).toBe(true);
+    g.s.turn = 4;
+    expect(isHiddenFrom(g, shy, "a")).toBe(false);
+    const veil = play(g, "b", 1, card("P260", 4, 9));
+    const mate = play(g, "b", 1, card("m", 1, 2));
+    const away = play(g, "b", 2, card("n", 1, 2));
+    expect([veil, mate, away].map((u) => isHiddenFrom(g, u, "a"))).toEqual([true, true, false]);
+    veil.silenced = true;
+    expect(isHiddenFrom(g, mate, "a")).toBe(false);
+  });
+
+  it("Moth lets a person pick the card of the opponent's hand; the bot takes the dearest", () => {
+    const bot = game(ZONE_EFFECTS);
+    play(bot, "a", 0, card("P053", 3, 8));
+    const dearest = [...bot.s.sides.b.hand].sort((x, y) => y.card.cost - x.card.cost)[0];
+    expect(bot.s.marks.at(-1)).toMatchObject({ kind: "cost", side: "b", hid: dearest.hid });
+    expect(bot.s.seen.a[0]).toMatchObject({ kind: "hand", all: true });
+
+    const g = game(ZONE_EFFECTS);
+    const person = zoneAnswerDecider([]);
+    g.decide = { a: person.decide };
+    let asked: ZoneChoiceNeeded | null = null;
+    try {
+      play(g, "a", 0, card("P053", 3, 8));
+    } catch (error) {
+      asked = error as ZoneChoiceNeeded;
+    }
+    expect(asked).toBeInstanceOf(ZoneChoiceNeeded);
+    expect(asked!.choice.source).toBe("P053");
+    expect(asked!.choice.optional).toBe(false);
+    expect(asked!.choice.options.map((o) => o.changes[0])).toEqual(
+      g.s.sides.b.hand.map((h) => ({ kind: "label", label: { kind: "hand_card", code: h.card.code, side: "b" } })),
+    );
+    const again = game(ZONE_EFFECTS);
+    again.decide = { a: zoneAnswerDecider([1]).decide };
+    play(again, "a", 0, card("P053", 3, 8));
+    expect(again.s.marks.at(-1)).toMatchObject({ kind: "cost", hid: again.s.sides.b.hand[1].hid });
+  });
+
+  it("Custos lets a person send the top of their deck to the bottom, or keep it", () => {
+    const g = game(ZONE_EFFECTS);
+    const top = g.s.sides.a.deck[0];
+    g.decide = { a: zoneAnswerDecider([0]).decide };
+    play(g, "a", 0, card("P149", 1, 2));
+    expect(g.s.sides.a.deck.at(-1)).toBe(top);
+    expect(g.s.seen.a[0]).toMatchObject({ kind: "deck", own: true, codes: [top.code] });
+    const k = game(ZONE_EFFECTS);
+    const keep = k.s.sides.a.deck[0];
+    k.decide = { a: zoneAnswerDecider([-1]).decide };
+    play(k, "a", 0, card("P149", 1, 2));
+    expect(k.s.sides.a.deck[0]).toBe(keep);
+  });
+
+  it("a person's choice shows what each option changes on the board", () => {
+    const g = game(ZONE_EFFECTS);
+    const foe = place(g, "b", 0, card("f", 2, 5));
+    const foe2 = place(g, "b", 0, card("f2", 2, 3));
+    let asked: ZoneChoiceNeeded | null = null;
+    g.decide = { a: zoneAnswerDecider([]).decide };
+    try {
+      // Fiammifero (Delta Cattivo): takes 1 Presenza from an opposing card here and gives it to itself.
+      play(g, "a", 0, card("P002", 2, 3));
+    } catch (error) {
+      asked = error as ZoneChoiceNeeded;
+    }
+    expect(asked).not.toBeNull();
+    const touched = asked!.choice.options.map((o) => o.changes.filter((c) => c.kind === "presence").map((c) => c.kind === "presence" && [c.unit.uid, c.to]));
+    expect(touched).toContainEqual(expect.arrayContaining([[foe.uid, 4]]));
+    expect(touched).toContainEqual(expect.arrayContaining([[foe2.uid, 2]]));
+  });
+});
+

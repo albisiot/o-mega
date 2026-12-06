@@ -22,6 +22,7 @@ import {
   type ZoneGame,
   type ZoneUnit,
 } from "./zones.ts";
+import { peekNextThreat, seeRandomHandCards } from "./zones-intel.ts";
 
 const foes = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, otherSide(self.side));
 const friends = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, self.side).filter((u) => u !== self);
@@ -92,8 +93,10 @@ export const ZONE_EFFECTS_DELTA_HEROES: ZoneEffects = {
       changePresence(g, self, -1, self);
     },
   },
-  // Hornbook: looks at a random card in the opponent's hand (information only).
-  P018: {},
+  // Hornbook: looks at a random card in the opponent's hand (shown on the player's screen).
+  P018: {
+    arrive: (g, self) => seeRandomHandCards(g, self, 1),
+  },
   // Longwave: +1 to one of your cards in another district.
   P020: {
     arrive: (g, self) => boostOne(g, self, unitsOf(g, self.side).filter((u) => u.zone !== self.zone), 1),
@@ -199,8 +202,12 @@ export const ZONE_EFFECTS_DELTA_HEROES: ZoneEffects = {
       if (last) changePresence(g, last, -1, self);
     },
   },
-  // Strata: looks at the next threat still face down (information only).
-  P188: {},
+  // Strata: looks at the next threat still face down (shown on the player's screen).
+  P188: {
+    arrive: (g, self) => {
+      peekNextThreat(g, self);
+    },
+  },
   // Diaria: if you have 2 cards in hand or fewer, draws a card.
   P191: {
     arrive: (g, self) => {

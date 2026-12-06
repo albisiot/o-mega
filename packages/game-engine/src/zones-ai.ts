@@ -1,7 +1,7 @@
 // Modalità a zone (docs/ZONES.md): how the computer reads a board and plays a turn, and the
-// choices inside the effects in phase 0 ("choose a card": the engine picks the best for the
-// card's owner). Greedy: try every card in every district, keep the play that improves the
-// board most, repeat while there is Carica.
+// choices inside the effects ("choose a card": the engine picks the best for the card's owner,
+// unless a person plays that side: then ZoneGame.decide asks them). Greedy: try every card in
+// every district, keep the play that improves the board most, repeat while there is Carica.
 
 import { otherSide } from "./match.ts";
 import { mulberry32, type Rng } from "./rng.ts";
@@ -14,6 +14,7 @@ import {
   unitsIn,
   zonePlayCost,
   type ZoneGame,
+  type ZoneOptionLabel,
   type ZonePlay,
   type ZoneUnit,
 } from "./zones.ts";
@@ -43,6 +44,8 @@ export function unitByUid(g: ZoneGame, uid: number): ZoneUnit | null {
  * units by uid: the copies hold other objects.
  */
 export function bestOption<T>(g: ZoneGame, side: Side, options: T[], apply: (copy: ZoneGame, option: T) => void, mustPick = false): T | null {
+  const decide = g.decide?.[side];
+  if (decide) return decide(g, { side, options, mustPick, apply: apply as (copy: ZoneGame, option: unknown) => void }) as T | null;
   let best: T | null = null;
   let bestScore = mustPick ? -Infinity : boardScore(g, side) + 1e-9;
   for (const option of options) {
@@ -104,4 +107,20 @@ export function chooseZoneBotPlays(g: ZoneGame, side: Side, rng: Rng = mulberry3
     current = best.score;
   }
   return chosen;
+}
+
+/** Whether a person makes `side`'s choices in this game. */
+export function hasDecider(g: ZoneGame, side: Side): boolean {
+  return !!g.decide?.[side];
+}
+
+/**
+ * Asks the person playing `side` a choice the board cannot show (a card of a hand, the order of
+ * a deck): `labels[i]` describes `options[i]`. Only call it when hasDecider is true; the bots
+ * keep their own rule.
+ */
+export function askChoice<T>(g: ZoneGame, side: Side, options: T[], labels: ZoneOptionLabel[], mustPick = false): T | null {
+  const decide = g.decide?.[side];
+  if (!decide) throw new Error("No person decides for this side");
+  return decide(g, { side, options, mustPick, labels }) as T | null;
 }

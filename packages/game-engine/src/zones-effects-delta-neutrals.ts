@@ -3,7 +3,7 @@
 // for a little less Presenza). One per card code; the comment repeats the Italian text in short.
 
 import { otherSide } from "./match.ts";
-import { bestDistrictFor, bestOption, unitByUid } from "./zones-ai.ts";
+import { askChoice, bestDistrictFor, bestOption, hasDecider, unitByUid } from "./zones-ai.ts";
 import {
   addMark,
   basePresence,
@@ -22,6 +22,7 @@ import {
   type ZoneGame,
   type ZoneUnit,
 } from "./zones.ts";
+import { peekNextThreat, seeDeckTop } from "./zones-intel.ts";
 
 const foes = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, otherSide(self.side));
 const friends = (g: ZoneGame, self: ZoneUnit) => unitsIn(g, self.zone, self.side).filter((u) => u !== self);
@@ -66,8 +67,12 @@ const hitByUid = (self: ZoneUnit, delta: number) => (copy: ZoneGame, uid: number
 export const ZONE_EFFECTS_DELTA_NEUTRALS: ZoneEffects = {
   // ---------------------------------------------------------------- Costo 1
 
-  // Wardmother: looks at the next threat still covered (information only).
-  P004: {},
+  // Wardmother: looks at the next threat still covered (shown on the player's screen).
+  P004: {
+    arrive: (g, self) => {
+      peekNextThreat(g, self);
+    },
+  },
   // Ephemeris: if it arrives in turn 6, +2.
   P006: onTurn((t) => t === 6, 2),
   // Nimbus: may move to another district.
@@ -102,8 +107,13 @@ export const ZONE_EFFECTS_DELTA_NEUTRALS: ZoneEffects = {
     arrive: (g, self) => {
       const st = g.s.sides[self.side];
       const top = st.deck[0];
-      // Kept unless it cannot be played next turn.
-      if (top && st.deck.length > 1 && top.cost > Math.min(g.s.rules.turns, g.s.turn + 1)) st.deck = [...st.deck.slice(1), top];
+      seeDeckTop(g, self, 1, true);
+      if (!top || st.deck.length < 2) return;
+      // A person decides; the bot keeps it unless it cannot be played next turn.
+      const bottom = hasDecider(g, self.side)
+        ? askChoice(g, self.side, ["bottom"], [{ kind: "deck_bottom", code: top.code }]) === "bottom"
+        : top.cost > Math.min(g.s.rules.turns, g.s.turn + 1);
+      if (bottom) st.deck = [...st.deck.slice(1), top];
     },
   },
   // Jurat: when an opposing effect takes Presenza from another of your cards here, +1 to itself.
