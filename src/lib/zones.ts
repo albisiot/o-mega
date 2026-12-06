@@ -1,9 +1,18 @@
 // Modalità a zone (docs/ZONES.md), phase 1: what the page asks the server. The match is played on
 // the server (Edge Function "match", actions zones_*): the page sends the twelve cards, then the
-// plays of each turn, and shows the view it gets back. Costo and Presenza are read from zone_cards
-// (readable by everyone); the text of each card's effect is the engine's (ZONE_CARD_PROPOSALS).
+// plays of each turn (with the answers to the choices its effects ask), and shows the view it gets
+// back. Costo and Presenza are read from zone_cards (readable by everyone); the text of each card's
+// effect is the engine's (ZONE_CARD_PROPOSALS).
 
-import { ZONE_CARD_PROPOSALS, type ZonePlay, type ZoneView } from "@o-mega/game-engine";
+import {
+  ZONE_CARD_PROPOSALS,
+  type ZoneChoice,
+  type ZoneChoiceChange,
+  type ZoneChoiceUnit,
+  type ZoneIntel,
+  type ZonePlay,
+  type ZoneView,
+} from "@o-mega/game-engine";
 import { withBasePath } from "@/lib/base-path";
 import { invokeFunction } from "@/lib/match";
 import { getSupabase } from "@/lib/supabase/client";
@@ -76,22 +85,27 @@ export async function fetchZoneCards(catalog: ZoneCatalog): Promise<ZoneOwnedCar
   return [...cards.values()].sort((x, y) => x.cost - y.cost || x.code.localeCompare(y.code));
 }
 
-/** The server's answer: the match, how it stands for the player, and what they see. */
-export type ZoneUpdate = { matchId: string; status: "active" | "won" | "lost" | "draw" | "abandoned"; view: ZoneView };
+/**
+ * The server's answer: the match, how it stands for the player, and what they see. `choice`: an
+ * effect of the turn just sent asks the player to choose; the view is then the board half-way
+ * through the turn, and nothing is saved until the turn is sent again with the answer.
+ */
+export type ZoneUpdate = { matchId: string; status: "active" | "won" | "lost" | "draw" | "abandoned"; view: ZoneView; choice?: ZoneChoice };
 
-type ServerReply = { match_id: string | null; status?: ZoneUpdate["status"]; view?: ZoneView };
+type ServerReply = { match_id: string | null; status?: ZoneUpdate["status"]; view?: ZoneView; choice?: ZoneChoice };
 
 function updateOf(reply: ServerReply): ZoneUpdate {
   if (!reply.match_id || !reply.view || !reply.status) throw new Error("invalid_request");
-  return { matchId: reply.match_id, status: reply.status, view: reply.view };
+  return { matchId: reply.match_id, status: reply.status, view: reply.view, ...(reply.choice ? { choice: reply.choice } : {}) };
 }
 
 export async function startZoneMatch(cardInstanceIds: string[]): Promise<ZoneUpdate> {
   return updateOf(await invokeFunction<ServerReply>({ action: "zones_start", card_instance_ids: cardInstanceIds }));
 }
 
-export async function playZoneTurn(matchId: string, turn: number, plays: ZonePlay[]): Promise<ZoneUpdate> {
-  return updateOf(await invokeFunction<ServerReply>({ action: "zones_play", match_id: matchId, turn, plays }));
+/** Sends the turn: the plays and the answers given so far to the choices of its effects. */
+export async function playZoneTurn(matchId: string, turn: number, plays: ZonePlay[], answers: number[] = []): Promise<ZoneUpdate> {
+  return updateOf(await invokeFunction<ServerReply>({ action: "zones_play", match_id: matchId, turn, plays, answers }));
 }
 
 /** The match under way, if any. */
@@ -122,6 +136,51 @@ export function describeZoneLine(text: string, nameOf: (code: string) => string)
     .replace(/^a: /, "Tu: ")
     .replace(/^b: /, "Bot: ")
     .replace(/\bP\d{3}\b/g, (code) => nameOf(code));
+}
+
+/** A unit named for the player: «carta coperta» when hidden, «(bot)» when it is the bot's. */
+function unitName(unit: ZoneChoiceUnit, nameOf: (code: string) => string): string {
+  const name = unit.covered ? "una carta coperta" : unit.code ? nameOf(unit.code) : (unit.token ?? "?");
+  return unit.side === "b" ? `${name} (bot)` : name;
+}
+
+/** One thing a choice changes, in Italian (districts counted from 1). */
+export function describeZoneChange(change: ZoneChoiceChange, nameOf: (code: string) => string, threatName: (id: string) => string): string {
+  switch (change.kind) {
+    case "presence":
+      return `${unitName(change.unit, nameOf)}: Presenza ${change.from ?? "?"} → ${change.to ?? "?"} (quartiere ${change.zone + 1})`;
+    case "moved":
+      return `${unitName(change.unit, nameOf)} passa dal quartiere ${change.from + 1} al ${change.to + 1}`;
+    case "gone":
+      return `${unitName(change.unit, nameOf)} ${change.to === "eliminated" ? "viene eliminata" : "torna in mano"} (quartiere ${change.zone + 1})`;
+    case "entered":
+      return `Arriva ${unitName(change.unit, nameOf)} nel quartiere ${change.zone + 1}${change.presence === null ? "" : `, Presenza ${change.presence}`}`;
+    case "threat":
+      return `Nuova Minaccia nel quartiere ${change.zone + 1}: ${threatName(change.threatId)}`;
+    case "label": {
+      const label = change.label;
+      if (label.kind === "hand_card") return `Scegli ${nameOf(label.code)}${label.side === "b" ? " dalla mano del bot" : ""}`;
+      if (label.kind === "deck_bottom") return `Metti ${nameOf(label.code)} in fondo al tuo mazzo`;
+      return "Lascia tutto com'è";
+    }
+  }
+}
+
+/** What an effect showed the player, in Italian. */
+export function describeZoneIntel(intel: ZoneIntel, nameOf: (code: string) => string): string {
+  const names = (codes: string[]) => (codes.length > 0 ? codes.map(nameOf).join(", ") : "nessuna carta");
+  switch (intel.kind) {
+    case "hand":
+      return intel.all ? `Mano del bot: ${names(intel.codes)}` : `Nella mano del bot: ${names(intel.codes)}`;
+    case "hand_costs":
+      return intel.costs.length > 0 ? `Costi delle carte in mano al bot: ${intel.costs.join(", ")}` : "Il bot non ha carte in mano";
+    case "deck":
+      return `${intel.own ? "In cima al tuo mazzo" : "In cima al mazzo del bot"}: ${names(intel.codes)}`;
+    case "draw":
+      return `Il bot ha pescato: ${names(intel.codes)}`;
+    case "threat":
+      return `Hai visto in anticipo la Minaccia del quartiere ${intel.zone + 1}`;
+  }
 }
 
 const RARITY_RANK: Record<string, number> = { delta: 1, gamma: 2, beta: 3, alfa: 4, omega: 5 };

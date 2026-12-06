@@ -4,12 +4,14 @@
 // the bot's cards above, the player's below, the threat and the totals in the middle; the hand at
 // the bottom. A tap on a card of the hand picks it, a tap on a district puts it there (still hidden:
 // the turn is revealed when the player ends it), a tap on a card put there takes it back. Every
-// number comes from the server's view; the page only collects the plays of the turn.
+// number comes from the server's view; the page only collects the plays of the turn. When an
+// effect asks the player to choose, the board is the one half-way through the turn and the hand
+// gives way to the options; «Visti» lists what the player's effects have shown them.
 
 import { useState, type MouseEvent, type ReactNode } from "react";
-import type { Side, ZonePlay, ZoneView, ZoneViewHandCard, ZoneViewUnit } from "@o-mega/game-engine";
+import type { Side, ZoneChoice, ZonePlay, ZoneView, ZoneViewHandCard, ZoneViewUnit } from "@o-mega/game-engine";
 import { TUTORIAL_ABILITIES } from "@/config/tutorial";
-import { describeZoneLine, zoneArtUrl, type ZoneCardInfo, type ZoneThreatInfo } from "@/lib/zones";
+import { describeZoneChange, describeZoneIntel, describeZoneLine, zoneArtUrl, type ZoneCardInfo, type ZoneThreatInfo } from "@/lib/zones";
 
 const ABILITY_NAMES = new Map(TUTORIAL_ABILITIES.map((a) => [a.code, a.name]));
 const RARITY_COLORS: Record<string, string> = { delta: "#9aa3b5", gamma: "#2fd06e", beta: "#16c8ff", alfa: "#b45cff", omega: "#ffd60a" };
@@ -23,6 +25,10 @@ export type ZoneScreenProps = {
   busy: boolean;
   error: string | null;
   onPlay: (plays: ZonePlay[]) => void;
+  /** A choice an effect of the turn under way asks the player (the view is then half-way through it). */
+  choice?: ZoneChoice | null;
+  /** The player's answer to `choice`: an option's index, -1 for «don't use the effect». */
+  onAnswer?: (answer: number) => void;
   onNewMatch: () => void;
   onChangeDeck: () => void;
   /** The back link, left of the turn. */
@@ -32,19 +38,23 @@ export type ZoneScreenProps = {
 };
 
 /** What the strip above the hand describes: a card of the hand or one on the board. */
-type Focus = { code: string | null; token: string | null; presence: number; side: Side | null } | null;
+type Focus = { code: string | null; token: string | null; presence: number | null; covered: boolean; side: Side | null } | null;
 
 export function ZoneMatchScreen(props: ZoneScreenProps) {
   // The plays of a turn start empty at every new turn.
   return <ZoneTurn key={`${props.view.turn}-${props.view.over}`} {...props} />;
 }
 
-function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMatch, onChangeDeck, leading, trailing }: ZoneScreenProps) {
+function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice = null, onAnswer, onNewMatch, onChangeDeck, leading, trailing }: ZoneScreenProps) {
   const [picked, setPicked] = useState<number | null>(null);
-  const [plays, setPlays] = useState<ZonePlay[]>([]);
+  const [ownPlays, setPlays] = useState<ZonePlay[]>([]);
   const [focus, setFocus] = useState<Focus>(null);
   const [showLog, setShowLog] = useState(false);
+  const [showSeen, setShowSeen] = useState(false);
+  // While a choice waits, the plays are already on the board (half-way through the turn).
+  const plays = choice ? [] : ownPlays;
   const nameOf = (code: string) => cardOf(code)?.name ?? code;
+  const threatName = (id: string) => threatOf(id)?.name ?? "Minaccia";
   const handOf = (hid: number) => view.hand.find((h) => h.hid === hid)!;
   const spent = plays.reduce((sum, p) => sum + (handOf(p.hid).costs[p.zone] ?? 0), 0);
   const left = view.charge - spent;
@@ -56,9 +66,9 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
     return cost !== null && cost <= left && room(zone) > 0;
   };
   const pick = (card: ZoneViewHandCard) => {
-    if (view.over || busy) return;
+    if (view.over || busy || choice) return;
     setPicked(picked === card.hid ? null : card.hid);
-    setFocus({ code: card.code, token: null, presence: card.presence, side: "a" });
+    setFocus({ code: card.code, token: null, presence: card.presence, covered: false, side: "a" });
   };
   const put = (zone: number) => {
     if (!pickedCard || !canPut(pickedCard, zone)) return;
@@ -66,7 +76,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
     setPicked(null);
   };
   const takeBack = (hid: number) => setPlays(plays.filter((p) => p.hid !== hid));
-  const focusUnit = (u: ZoneViewUnit) => setFocus({ code: u.code, token: u.token, presence: u.presence, side: u.side });
+  const focusUnit = (u: ZoneViewUnit) => setFocus({ code: u.code, token: u.token, presence: u.presence, covered: u.covered, side: u.side });
   const focused = focus?.code ? cardOf(focus.code) : undefined;
 
   return (
@@ -83,7 +93,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
             </>
           )}
         </h1>
-        {!view.over && (
+        {!view.over && !choice && (
           <span className="ml-auto flex items-center gap-1 rounded-full border-2 border-black bg-comic-yellow px-2 py-0.5 text-[13px] font-black leading-5 text-black" aria-label={`Carica ${left} di ${view.charge}`}>
             ⚡ {left}
             <span className="text-[10px] font-bold opacity-70">/{view.charge}</span>
@@ -107,6 +117,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
                 {d.threat ? (
                   <>
                     <span className="line-clamp-2 w-full text-[10px] font-extrabold leading-3">{threat?.name ?? "Minaccia"}</span>
+                    {d.peeked && <span className="rounded-sm bg-comic-cyan px-1 text-[7px] font-black uppercase leading-3 text-black">solo tu</span>}
                     <span className="flex flex-wrap justify-center gap-0.5">
                       {d.threat.abilities.map((code) => (
                         <span key={code} title={ABILITY_NAMES.get(code) ?? code} className="rounded-sm bg-black px-1 text-[8px] font-black leading-3 text-comic-cyan">
@@ -119,11 +130,14 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
                   <span className="text-[10px] font-bold leading-3 text-faint">Si svela al turno {z + 1}</span>
                 )}
                 <span className="flex w-full items-end justify-between leading-none">
-                  <span className={`flex flex-col items-start ${d.leader === "b" ? "text-comic-magenta" : "text-faint"}`} aria-label={`Bot ${d.totals.b}`}>
+                  <span className={`flex flex-col items-start ${d.leader === "b" ? "text-comic-magenta" : "text-faint"}`} aria-label={`Bot ${d.totals.b}${d.covered > 0 ? " più carte coperte" : ""}`}>
                     <span className="text-[7px] font-bold uppercase">Bot</span>
-                    <span className="text-[14px] font-black">{d.totals.b}</span>
+                    <span className="text-[14px] font-black">
+                      {d.totals.b}
+                      {d.covered > 0 && <span className="text-[10px]">+?</span>}
+                    </span>
                   </span>
-                  <span className="pb-0.5 text-[8px] font-bold uppercase text-faint">{d.leader === null ? "pari" : ""}</span>
+                  <span className="pb-0.5 text-[8px] font-bold uppercase text-faint">{d.covered > 0 ? "?" : d.leader === null ? "pari" : ""}</span>
                   <span className={`flex flex-col items-end ${d.leader === "a" ? "text-comic-yellow" : "text-faint"}`} aria-label={`Tu ${d.totals.a}`}>
                     <span className="text-[7px] font-bold uppercase">Tu</span>
                     <span className="text-[14px] font-black">{d.totals.a}</span>
@@ -171,19 +185,28 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
       </section>
 
       <div className="mx-auto flex h-[46px] w-full max-w-md shrink-0 items-center gap-2 px-3 pt-1">
-        {focus ? (
+        {focus?.covered ? (
+          <p className="line-clamp-2 text-[11px] leading-[14px]">
+            <span className="font-extrabold">Carta coperta</span>
+            <span className="text-faint"> — un effetto del bot la tiene nascosta: la vedrai quando si scopre.</span>
+          </p>
+        ) : focus ? (
           <p className="line-clamp-2 text-[11px] leading-[14px]">
             <span className="font-extrabold">{focus.token ?? (focus.code ? nameOf(focus.code) : "")}</span>
             <span className="text-faint">
               {" "}
-              · Presenza {focus.presence}
+              · Presenza {focus.presence ?? "?"}
               {focused ? ` · Costo ${focused.cost}` : ""}
             </span>
             {focused && (focused.effect ? <span> — {focused.effect}</span> : <span className="text-faint"> — Nessun effetto.</span>)}
           </p>
         ) : (
           <p className="text-[11px] leading-[14px] text-faint">
-            {view.over ? "La partita è finita." : "Tocca una carta della mano, poi un quartiere. Vince chi conquista due quartieri su tre."}
+            {view.over
+              ? "La partita è finita."
+              : choice
+                ? "Il turno si sta svelando: un tuo effetto ti chiede di scegliere."
+                : "Tocca una carta della mano, poi un quartiere. Vince chi conquista due quartieri su tre."}
           </p>
         )}
       </div>
@@ -208,6 +231,8 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
             </button>
           </div>
         </div>
+      ) : choice ? (
+        <ChoicePanel choice={choice} busy={busy} nameOf={nameOf} threatName={threatName} effectOf={(code) => cardOf(code)?.effect ?? null} onAnswer={(answer) => onAnswer?.(answer)} />
       ) : (
         <>
       <div className="mx-auto w-full max-w-md shrink-0 overflow-x-auto overscroll-contain px-2 pb-1">
@@ -254,6 +279,11 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
         <button type="button" onClick={() => setShowLog(true)} disabled={view.lastTurn.length === 0} className="btn btn-ghost min-h-11 shrink-0 px-2 text-[11px] disabled:opacity-40">
           Ultimo turno
         </button>
+        {view.seen.length > 0 && (
+          <button type="button" onClick={() => setShowSeen(true)} className="btn btn-ghost min-h-11 shrink-0 px-2 text-[11px]" aria-label={`Visti: ${view.seen.length}`}>
+            Visti {view.seen.length}
+          </button>
+        )}
         <button type="button" onClick={() => onPlay(plays)} disabled={busy || view.over} className="btn btn-primary min-h-11 flex-1 px-2 text-[14px] disabled:opacity-45">
           {busy ? "Si svela…" : plays.length === 0 ? "Passa il turno" : `Fine turno (${plays.length})`}
         </button>
@@ -280,6 +310,81 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, onNewMa
         </div>
       )}
 
+      {showSeen && (
+        <div className="absolute inset-0 z-10 flex flex-col bg-black/80 p-3" role="dialog" aria-label="Hai visto">
+          <div className="mx-auto flex max-h-full w-full max-w-md flex-col gap-2 rounded-lg border-[3px] border-black bg-panel p-3">
+            <h2 className="font-display text-lg uppercase leading-6">Hai visto</h2>
+            <p className="text-[11px] leading-[14px] text-faint">Solo tu lo sai: lo hanno mostrato i tuoi effetti. Le carte del bot possono essere cambiate da allora.</p>
+            <ul className="min-h-0 flex-1 overflow-y-auto text-[12px] leading-4">
+              {[...view.seen].reverse().map((intel, i) => (
+                <li key={i} className="border-b border-line py-1">
+                  <span className="block text-[10px] font-bold uppercase leading-3 text-faint">
+                    Turno {intel.turn} · {nameOf(intel.source)}
+                  </span>
+                  {describeZoneIntel(intel, nameOf)}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => setShowSeen(false)} className="btn btn-primary min-h-10 text-[13px]">
+              Chiudi
+            </button>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
+
+/** The options of a choice an effect asks: each one with what it changes on the board. */
+function ChoicePanel({
+  choice,
+  busy,
+  nameOf,
+  threatName,
+  effectOf,
+  onAnswer,
+}: {
+  choice: ZoneChoice;
+  busy: boolean;
+  nameOf: (code: string) => string;
+  threatName: (id: string) => string;
+  effectOf: (code: string) => string | null;
+  onAnswer: (answer: number) => void;
+}) {
+  const effect = choice.source ? effectOf(choice.source) : null;
+  // «Metti in fondo al mazzo?» asks yes or no: «no» leaves the card on top.
+  const onlyDeck = choice.options.every((o) => o.changes.length === 1 && o.changes[0].kind === "label" && o.changes[0].label.kind === "deck_bottom");
+  return (
+    <div className="mx-auto flex max-h-[46%] min-h-0 w-full max-w-md shrink-0 flex-col gap-1.5 border-t-[3px] border-black bg-panel px-3 pb-[calc(env(safe-area-inset-bottom)+8px)] pt-2" role="group" aria-label="Scegli">
+      <div>
+        <h2 className="font-display text-lg uppercase leading-6">{choice.source ? nameOf(choice.source) : "Un tuo effetto"}: scegli</h2>
+        {effect && <p className="line-clamp-2 text-[11px] leading-[14px] text-muted">{effect}</p>}
+      </div>
+      <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain">
+        {choice.options.map((option) => (
+          <li key={option.index}>
+            <button
+              type="button"
+              onClick={() => onAnswer(option.index)}
+              disabled={busy}
+              className="flex min-h-11 w-full flex-col items-start justify-center gap-0.5 rounded-md border-2 border-black bg-panel-raised px-2 py-1 text-left text-[12px] leading-4 disabled:opacity-45"
+            >
+              {option.changes.length === 0 ? (
+                <span className="text-faint">Nessun cambiamento che puoi vedere</span>
+              ) : (
+                option.changes.slice(0, 4).map((change, i) => <span key={i}>{describeZoneChange(change, nameOf, threatName)}</span>)
+              )}
+              {option.changes.length > 4 && <span className="text-[11px] text-faint">e altri {option.changes.length - 4} cambiamenti</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {choice.optional && (
+        <button type="button" onClick={() => onAnswer(-1)} disabled={busy} className="btn btn-ghost min-h-11 shrink-0 text-[12px] disabled:opacity-45">
+          {busy ? "Un attimo…" : onlyDeck ? "Lasciala in cima" : "Non usare l'effetto"}
+        </button>
+      )}
     </div>
   );
 }
@@ -313,6 +418,7 @@ function Slots({
         code={u.code}
         token={u.token}
         presence={u.presence}
+        covered={u.covered}
         rarity={u.code ? cardOf(u.code)?.rarity : undefined}
         fresh={u.turn === lastTurn}
         silenced={u.silenced}
@@ -340,6 +446,7 @@ function MiniCard({
   code,
   token,
   presence,
+  covered = false,
   rarity,
   fresh = false,
   silenced = false,
@@ -349,7 +456,9 @@ function MiniCard({
 }: {
   code: string | null;
   token: string | null;
-  presence: number;
+  presence: number | null;
+  /** Face down: an effect of the other side hides it. */
+  covered?: boolean;
   rarity?: string;
   fresh?: boolean;
   silenced?: boolean;
@@ -368,13 +477,21 @@ function MiniCard({
       className={`relative block h-full min-h-0 overflow-hidden rounded-sm border-2 ${pending ? "border-dashed border-comic-yellow opacity-70" : fresh ? (foe ? "border-comic-magenta" : "border-comic-yellow") : "border-black"} bg-black`}
       style={rarity && !pending && !fresh ? { borderColor: RARITY_COLORS[rarity] } : undefined}
     >
-      {code ? (
+      {covered ? (
+        <span
+          aria-label="Carta coperta"
+          className="flex h-full items-center justify-center text-[14px] font-black text-faint"
+          style={{ background: "repeating-linear-gradient(45deg, #1b1f2a 0 4px, #2a3040 4px 8px)" }}
+        >
+          ?
+        </span>
+      ) : code ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={zoneArtUrl(code)} alt="" className={`h-full w-full object-cover object-[50%_18%] ${silenced ? "grayscale" : ""}`} />
       ) : (
         <span className="flex h-full items-center justify-center bg-panel-raised px-0.5 text-center text-[8px] font-black uppercase leading-3">{token}</span>
       )}
-      <span className="absolute bottom-0 right-0 min-w-4 rounded-tl-sm bg-white px-0.5 text-center text-[10px] font-black leading-4 text-black">{presence}</span>
+      <span className="absolute bottom-0 right-0 min-w-4 rounded-tl-sm bg-white px-0.5 text-center text-[10px] font-black leading-4 text-black">{presence ?? "?"}</span>
     </span>
   );
 }

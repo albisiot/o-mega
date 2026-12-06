@@ -3,7 +3,9 @@
 // Modalità a zone (docs/ZONES.md), phase 1: matches against the bot, decided by the server. The
 // player builds a deck of twelve different characters from their collection and plays six turns
 // on three districts; a match left half-way is picked up again. The mode starts off (EDITOR →
-// Modalità di gioco): the page says so, and the server refuses anyway. No stakes for now.
+// Modalità di gioco): the page says so, and the server refuses anyway. No stakes for now. When an
+// effect asks the player to choose, the page keeps the turn's plays and answers and sends the
+// whole turn again with each new answer (the server saves nothing until the turn is complete).
 
 import { useEffect, useState } from "react";
 import type { ZonePlay } from "@o-mega/game-engine";
@@ -43,6 +45,8 @@ export default function ZonePage() {
   const [cards, setCards] = useState<ZoneOwnedCard[] | null>(null);
   const [deck, setDeck] = useState<string[]>([]);
   const [match, setMatch] = useState<ZoneUpdate | null>(null);
+  /** The turn waiting for the player's choices: its plays and the answers given so far. */
+  const [pending, setPending] = useState<{ turn: number; plays: ZonePlay[]; answers: number[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useLockedScreen(Boolean(session));
@@ -92,7 +96,14 @@ export default function ZonePage() {
   };
 
   if (match && catalog) {
-    const play = (plays: ZonePlay[]) => void run(() => playZoneTurn(match.matchId, match.view.turn, plays));
+    const send = (turn: { turn: number; plays: ZonePlay[]; answers: number[] }) =>
+      void run(async () => {
+        const update = await playZoneTurn(match.matchId, turn.turn, turn.plays, turn.answers);
+        setPending(update.choice ? turn : null);
+        return update;
+      });
+    const play = (plays: ZonePlay[]) => send({ turn: match.view.turn, plays, answers: [] });
+    const answer = (index: number) => pending && send({ ...pending, answers: [...pending.answers, index] });
     return (
       <main className="game-shell">
         <ZoneMatchScreen
@@ -103,8 +114,13 @@ export default function ZonePage() {
           busy={busy}
           error={error}
           onPlay={play}
+          choice={match.choice ?? null}
+          onAnswer={answer}
           onNewMatch={() => (chosen.length === DECK_SIZE ? void start() : setMatch(null))}
-          onChangeDeck={() => setMatch(null)}
+          onChangeDeck={() => {
+            setPending(null);
+            setMatch(null);
+          }}
           leading={
             <ReturnLink href="/gioca" label="Torna a Gioca" className="btn btn-ghost h-8 w-8 shrink-0 px-0 text-[15px]">
               ←
@@ -116,6 +132,7 @@ export default function ZonePage() {
                 type="button"
                 onClick={async () => {
                   await abandonZoneMatch(match.matchId).catch(() => false);
+                  setPending(null);
                   setMatch(null);
                 }}
                 className="btn btn-ghost h-8 shrink-0 px-2 text-[11px]"
