@@ -115,14 +115,15 @@ import {
   replayZoneMatch,
   startZoneMatch,
   zoneView,
+  type ZoneChoice,
   type ZoneDeckCard,
   type ZoneEffectSpec,
-  type ZoneMatch,
   type ZoneMatchSetup,
   type ZonePlay,
   type ZoneRules,
   type ZoneThreatOption,
   type ZoneTurnInput,
+  type ZoneView,
 } from "../_shared/game-engine/index.ts";
 
 const corsHeaders = {
@@ -2420,6 +2421,8 @@ type ZoneLoaded = {
   botPool: ZoneDeckCard[];
   /** The threats of Nuova Megara (not rare), with their district. */
   threats: ZoneThreatOption[];
+  /** Every threat's name and district, for the ones a player has seen (clients cannot read threat_definitions). */
+  threatNames: Map<string, { name: string; district: string | null }>;
 };
 
 type ZoneRow = { id: string; user_id: string; status: string; setup: ZoneMatchSetup; seed: number; turns: ZoneTurnInput[] };
@@ -2433,7 +2436,7 @@ async function loadZones(): Promise<ZoneLoaded> {
     admin.from("ability_definitions").select("code, family"),
     admin.from("rarity_definitions").select("code, rank"),
     admin.from("zone_cards").select("cost, presence, effect, card_definitions(id, code, faction, rarity_code, stats, is_active, in_packs, unlock_level)"),
-    admin.from("threat_definitions").select("id, level, required_abilities, region, rarity_code, is_active, district"),
+    admin.from("threat_definitions").select("id, name, level, required_abilities, region, rarity_code, is_active, district"),
   ]);
   const n = combatNumbers(check(config), "zones.") as Partial<Omit<ZoneRules, "affinity">> & { affinity?: Partial<ZoneRules["affinity"]>; poolSize?: number };
   const rules: ZoneRules = {
@@ -2474,6 +2477,8 @@ async function loadZones(): Promise<ZoneLoaded> {
     }
     if (d.in_packs && d.unlock_level === null) botPool.push(card);
   }
+  type ThreatRow = { id: string; name: string; level: number; required_abilities: string[]; region: string; rarity_code: string | null; is_active: boolean; district: string | null };
+  const threatRows = check(threats) as ThreatRow[];
   const loaded: ZoneLoaded = {
     rules,
     poolSize: n.poolSize ?? 0,
@@ -2481,7 +2486,8 @@ async function loadZones(): Promise<ZoneLoaded> {
     families: Object.fromEntries(check(abilities).map((a) => [a.code, a.family])),
     cards,
     botPool,
-    threats: (check(threats) as { id: string; level: number; required_abilities: string[]; region: string; rarity_code: string | null; is_active: boolean; district: string | null }[])
+    threatNames: new Map(threatRows.map((t) => [t.id, { name: t.name, district: t.district }])),
+    threats: threatRows
       .filter((t) => t.is_active && t.region === "megara" && !t.rarity_code)
       .map((t) => ({ id: t.id, level: t.level, abilities: t.required_abilities, district: t.district })),
   };
@@ -2497,8 +2503,19 @@ async function loadZoneRow(userId: string, matchId: unknown): Promise<ZoneRow> {
   return data as ZoneRow;
 }
 
-function zoneReply(matchId: string, status: string, match: ZoneMatch, lastTurn: Parameters<typeof zoneView>[1]) {
-  return { match_id: matchId, status, view: zoneView(match, lastTurn) };
+/**
+ * What the server sends about a match: the view, a choice if one waits, and the names of the
+ * threats they mention. Only those: a threat still covered is in neither, so its name stays hidden.
+ */
+async function zoneOut(matchId: string, status: string, setup: ZoneMatchSetup, view: ZoneView, choice?: ZoneChoice) {
+  const { threatNames } = await loadZones();
+  const shown = JSON.stringify(choice ? [view, choice] : view);
+  const threats: Record<string, { name: string; district: string | null }> = {};
+  for (const t of [...setup.threats, ...setup.spareThreats]) {
+    const known = threatNames.get(t.id);
+    if (known && shown.includes(`"${t.id}"`)) threats[t.id] = known;
+  }
+  return { match_id: matchId, status, view, ...(choice ? { choice } : {}), threats };
 }
 
 /** A new match: the player's twelve cards, twelve characters of the bot of the same rarities, three threats, a hidden seed. */
@@ -2535,7 +2552,7 @@ async function startZones(userId: string, body: Record<string, unknown>) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const match = startZoneMatch(setup, seed, ZONE_EFFECTS);
   const id = check(await admin.rpc("zone_create", { p_user: userId, p_card_instance_ids: cards, p_setup: setup, p_seed: seed })) as string;
-  return zoneReply(id, "active", match, []);
+  return zoneOut(id, "active", setup, zoneView(match, []));
 }
 
 /** The player's plays of the turn under way; the bot plays, the turn is revealed, the next one starts. */
@@ -2559,7 +2576,7 @@ async function playZones(userId: string, body: Record<string, unknown>) {
     lastTurn = playZoneTurn(match, plays, answers, activations);
   } catch (error) {
     // One more choice to make: the turn waits, nothing is stored.
-    if (error instanceof ZoneChoiceNeeded) return { match_id: row.id, status: "active", view: zoneView(match, error.lines), choice: error.choice };
+    if (error instanceof ZoneChoiceNeeded) return zoneOut(row.id, "active", row.setup, zoneView(match, error.lines), error.choice);
     throw new GameError("zone_illegal_play");
   }
   const view = zoneView(match, lastTurn);
@@ -2567,7 +2584,7 @@ async function playZones(userId: string, body: Record<string, unknown>) {
   const recorded = check(
     await admin.rpc("zone_record", { p_match: row.id, p_user: userId, p_from: row.turns.length, p_turn: activations.length > 0 ? { plays, answers, activations } : { plays, answers }, p_result: result }),
   ) as { status: string };
-  return { match_id: row.id, status: recorded.status, view };
+  return zoneOut(row.id, recorded.status, row.setup, view);
 }
 
 /** The player's match under way (or the one named), as they left it. */
@@ -2581,7 +2598,7 @@ async function zoneStateFor(userId: string, body: Record<string, unknown>) {
   }
   const row = await loadZoneRow(userId, matchId);
   const { match, lastTurn } = replayZoneMatch(row.setup, Number(row.seed), row.turns, ZONE_EFFECTS);
-  return zoneReply(row.id, row.status, match, lastTurn);
+  return zoneOut(row.id, row.status, row.setup, zoneView(match, lastTurn));
 }
 
 // ---------------------------------------------------------------------------

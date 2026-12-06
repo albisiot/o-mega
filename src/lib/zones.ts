@@ -54,18 +54,14 @@ export type ZoneOwnedCard = ZoneCardInfo & { instanceId: string };
 /** A threat's name and district, to show it once it is revealed. */
 export type ZoneThreatInfo = { name: string; district: string | null };
 
-export type ZoneCatalog = { byCode: Map<string, ZoneCardInfo>; byDefinition: Map<string, ZoneCardInfo>; threats: Map<string, ZoneThreatInfo> };
+export type ZoneCatalog = { byCode: Map<string, ZoneCardInfo>; byDefinition: Map<string, ZoneCardInfo> };
 
 export async function fetchZoneCatalog(): Promise<ZoneCatalog> {
   const client = getSupabase() as unknown as LooseClient;
-  const [values, threatRows] = await Promise.all([
-    client.from("zone_cards").select("definition_id, cost, presence, effect, card_definitions(code, name, rarity_code, faction)"),
-    client.from("threat_definitions").select("id, name, district"),
-  ]);
-  const { data, error } = values;
+  // The threats' names are not here: clients cannot read threat_definitions (hidden until
+  // revealed), so the server sends with every reply the names of the threats it shows.
+  const { data, error } = await client.from("zone_cards").select("definition_id, cost, presence, effect, card_definitions(code, name, rarity_code, faction)");
   if (error) throw new Error(error.message);
-  if (threatRows.error) throw new Error(threatRows.error.message);
-  const threats = new Map(((threatRows.data ?? []) as { id: string; name: string; district: string | null }[]).map((t) => [t.id, { name: t.name, district: t.district }]));
   const rows = (data ?? []) as {
     definition_id: string;
     cost: number;
@@ -93,7 +89,7 @@ export async function fetchZoneCatalog(): Promise<ZoneCatalog> {
     byCode.set(d.code, info);
     byDefinition.set(row.definition_id, info);
   }
-  return { byCode, byDefinition, threats };
+  return { byCode, byDefinition };
 }
 
 /** One owned copy of each character that has its values in this mode. */
@@ -114,13 +110,20 @@ export async function fetchZoneCards(catalog: ZoneCatalog): Promise<ZoneOwnedCar
  * effect of the turn just sent asks the player to choose; the view is then the board half-way
  * through the turn, and nothing is saved until the turn is sent again with the answer.
  */
-export type ZoneUpdate = { matchId: string; status: "active" | "won" | "lost" | "draw" | "abandoned"; view: ZoneView; choice?: ZoneChoice };
+export type ZoneUpdate = {
+  matchId: string;
+  status: "active" | "won" | "lost" | "draw" | "abandoned";
+  view: ZoneView;
+  choice?: ZoneChoice;
+  /** The names of the threats the view and the choice show, by id. */
+  threats: Record<string, ZoneThreatInfo>;
+};
 
-type ServerReply = { match_id: string | null; status?: ZoneUpdate["status"]; view?: ZoneView; choice?: ZoneChoice };
+type ServerReply = { match_id: string | null; status?: ZoneUpdate["status"]; view?: ZoneView; choice?: ZoneChoice; threats?: Record<string, ZoneThreatInfo> };
 
 function updateOf(reply: ServerReply): ZoneUpdate {
   if (!reply.match_id || !reply.view || !reply.status) throw new Error("invalid_request");
-  return { matchId: reply.match_id, status: reply.status, view: reply.view, ...(reply.choice ? { choice: reply.choice } : {}) };
+  return { matchId: reply.match_id, status: reply.status, view: reply.view, ...(reply.choice ? { choice: reply.choice } : {}), threats: reply.threats ?? {} };
 }
 
 export async function startZoneMatch(cardInstanceIds: string[]): Promise<ZoneUpdate> {

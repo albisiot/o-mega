@@ -110,7 +110,7 @@ export default function ZonePage() {
           view={match.view}
           status={match.status}
           cardOf={(code) => catalog.byCode.get(code)}
-          threatOf={(id) => catalog.threats.get(id)}
+          threatOf={(id) => match.threats[id]}
           busy={busy}
           error={error}
           onPlay={play}
