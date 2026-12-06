@@ -129,7 +129,7 @@ Prime simulazioni, 30 novembre 2026, con i numeri prima della correzione (seme 1
 - **Nei mazzi misti l'ordine regge:** Delta 47,5% / 47,0%, Gamma 48,1% / 48,6%, Beta 51,7% / 51,5%, Alfa 54,9% / 54,8%, Omega 56,2% / 57,1% (prima, Delta senza effetto: 47,3, 48,8, 50,9, 55,1, 56,3 sul seme 1).
 - **Mazzi di sole Gamma contro sole Delta:** vince la Gamma 86,0% (prima 81,5%). Le altre coppie non cambiano.
 - **Dentro le Delta** (800 partite) lo squilibrio di Costo resta e cresce: le Delta da 1 (Presenza 2) vincono 31-41%, quelle da 3 (Presenza 5) 58-66%. Le più forti: P270 Ruba 1 Presenza (66%), P265, P294, P305, P358, P354 (60-65%). Le più deboli: P068 (31%), P061 (34%), P011, P361, P364, P003, P362 (37-39%).
-- **Provata e non applicata:** Delta da 1 a Presenza 3 e da 3 a Presenza 4 (`--bonus delta1=1,delta3=-1`): l'ordine fra rarità resta (Delta 47,2 / 47,6 contro Gamma 48,3 / 48,0), ma dentro le Delta cambia poco (38-67%).
+- **Provata e non applicata:** Delta da 1 a Presenza 3 e da 3 a Presenza 4 (`--bonus delta1=1,delta3=-1`): l'ordine fra rarità resta (Delta 47,2 / 47,6 contro Gamma 48,3 / 48,0), ma dentro le Delta cambia poco (38-67%). L'utente ha deciso (6 dicembre) di lasciare le Delta così per ora.
 
 **Limiti:** i bot sono golosi (non prevedono l'avversario), le scelte dentro gli effetti sono automatiche e le regole delle Minacce (modificatori) non agiscono ancora; 400 partite danno circa ±2-3 punti di errore.
 
