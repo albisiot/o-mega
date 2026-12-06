@@ -39,13 +39,15 @@ export type ZoneChoice = { source: string | null; optional: boolean; options: Zo
 export class ZoneChoiceNeeded extends Error {
   /** The log of the turn up to the choice (set by playZoneTurn). */
   lines: ZoneLogEntry[] = [];
-  constructor(
-    readonly choice: ZoneChoice,
-    /** How many answers were used before this choice. */
-    readonly answered: number,
-  ) {
+  readonly choice: ZoneChoice;
+  /** How many answers were used before this choice. */
+  readonly answered: number;
+  // Plain fields, not parameter properties: Node runs this file with its type stripping only.
+  constructor(choice: ZoneChoice, answered: number) {
     super("A choice is needed");
     this.name = "ZoneChoiceNeeded";
+    this.choice = choice;
+    this.answered = answered;
   }
 }
 
