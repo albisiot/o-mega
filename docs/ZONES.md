@@ -17,7 +17,11 @@ Il 28 novembre 2026 l'utente ha chiesto una modalità «nello stile» dei giochi
 | Regole base | Mazzo di **12** personaggi diversi, **6** turni, **4** posti per lato in ogni quartiere |
 | Posta in gioco | **Nessuna** per ora: niente carte, Fama o monete in palio. Si può aggiungere dopo |
 
-**Valori assunti da Claude, da confermare:** le Delta non hanno effetto (in cambio hanno più Presenza); nessun effetto identico due volte nella stessa fazione (come per i Poteri); ogni effetto richiama la storia o il Potere del personaggio.
+**Decisioni del 6 dicembre 2026:**
+- **Anche le Delta avranno un effetto** (semplice), con meno Presenza in cambio: da scrivere per le 132 Delta e da verificare col simulatore. Finché non c'è, le Delta restano senza effetto.
+- Confermati: nessun effetto identico due volte nella stessa fazione; ogni effetto richiama la storia o il Potere del personaggio.
+- **Affinità confermata** così com'è (8 o più, +1 per abilità, al massimo +3).
+- **Carte fuori misura** (P231, P288, Scavo e Pastore intorno al 60%, P118 al 38%): nessun ritocco ora, si corregge dall'EDITOR guardando le partite vere.
 
 ## Le regole
 
