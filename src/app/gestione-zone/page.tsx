@@ -2,7 +2,7 @@
 
 // EDITOR → Quartieri (docs/ZONES.md, phase 1): the Costo and Presenza of every character in the
 // modalità a zone, for admins only. They are written per card, never by a formula: the first ones
-// came from Claude's proposal (20261205100000_zones_mode.sql), and an admin changes them here.
+// came from Claude's proposal (20261206100000_zones_mode.sql), and an admin changes them here.
 // admin_save_zone_card checks the admin and the ranges; matches under way keep their numbers.
 
 import { useEffect, useState } from "react";

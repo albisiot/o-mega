@@ -140,4 +140,4 @@ Prime simulazioni, 30 novembre 2026, con i numeri prima della correzione (seme 1
 - **Spenta:** riga `zones` in `mode_availability` con «Prossimamente»; il trigger `guard_mode_start` rifiuta le partite finché un admin non la accende (EDITOR → Modalità di gioco).
 - **Niente posta:** nessuna carta, moneta o Fama in palio; nessuna ricompensa.
 - **Non ancora:** il timer di 25 secondi non è applicato contro il bot; scelte negli effetti automatiche; nessuna animazione di rivelazione.
-- **Da fare prima di provarla dal vivo:** applicare la migrazione `20261205100000_zones_mode.sql` e pubblicare la funzione (`npm run functions:deploy`), poi accenderla da EDITOR → Modalità di gioco (non c'è uno stato «solo admin»: accesa vale per tutti).
+- **Da fare prima di provarla dal vivo:** applicare la migrazione `20261206100000_zones_mode.sql` e pubblicare la funzione (`npm run functions:deploy`), poi accenderla da EDITOR → Modalità di gioco (non c'è uno stato «solo admin»: accesa vale per tutti).
