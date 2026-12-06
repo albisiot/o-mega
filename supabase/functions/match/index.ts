@@ -103,8 +103,10 @@ import {
 } from "../_shared/game-engine/index.ts";
 import {
   ZONE_EFFECTS,
+  ZoneChoiceNeeded,
   drawZoneBotDeck,
   drawZoneThreats,
+  parseZoneAnswers,
   parseZonePlays,
   playZoneTurn,
   replayZoneMatch,
@@ -116,6 +118,7 @@ import {
   type ZonePlay,
   type ZoneRules,
   type ZoneThreatOption,
+  type ZoneTurnInput,
 } from "../_shared/game-engine/index.ts";
 
 const corsHeaders = {
@@ -2392,9 +2395,12 @@ async function combatStateFor(userId: string, body: Record<string, unknown>) {
 
 // ---------------------------------------------------------------------------
 // Modalità a zone (docs/ZONES.md), phase 1: matches against the bot. The table keeps the setup, the
-// hidden seed and the player's plays of every turn; each call replays the match with the engine,
-// plays the new turn (the bot's plays follow from the seed) and stores the player's plays through
-// zone_record, which checks the order of the turns.
+// hidden seed and the player's turns (plays, and answers to the choices their effects asked); each
+// call replays the match with the engine, plays the new turn (the bot's plays follow from the seed)
+// and stores it through zone_record, which checks the order of the turns. When one of the player's
+// effects asks a choice the answers do not cover yet, nothing is stored: the reply carries the
+// question and the board at that moment, and the client sends the same turn again with one answer
+// more.
 // ---------------------------------------------------------------------------
 
 type ZoneLoaded = {
@@ -2408,7 +2414,7 @@ type ZoneLoaded = {
   threats: ZoneThreatOption[];
 };
 
-type ZoneRow = { id: string; user_id: string; status: string; setup: ZoneMatchSetup; seed: number; turns: ZonePlay[][] };
+type ZoneRow = { id: string; user_id: string; status: string; setup: ZoneMatchSetup; seed: number; turns: ZoneTurnInput[] };
 
 let zoneCache: { loaded: ZoneLoaded; at: number } | null = null;
 
@@ -2509,22 +2515,26 @@ async function playZones(userId: string, body: Record<string, unknown>) {
   if (row.status !== "active") throw new GameError("zone_finished");
   if (body.turn !== row.turns.length + 1) throw new GameError("zone_stale");
   let plays: ZonePlay[];
+  let answers: number[];
   try {
     plays = parseZonePlays(body.plays, row.setup.rules.handLimit);
+    answers = parseZoneAnswers(body.answers, 64);
   } catch {
     throw new GameError("invalid_request");
   }
   const { match } = replayZoneMatch(row.setup, Number(row.seed), row.turns, ZONE_EFFECTS);
   let lastTurn: ReturnType<typeof playZoneTurn>;
   try {
-    lastTurn = playZoneTurn(match, plays);
-  } catch {
+    lastTurn = playZoneTurn(match, plays, answers);
+  } catch (error) {
+    // One more choice to make: the turn waits, nothing is stored.
+    if (error instanceof ZoneChoiceNeeded) return { match_id: row.id, status: "active", view: zoneView(match, error.lines), choice: error.choice };
     throw new GameError("zone_illegal_play");
   }
   const view = zoneView(match, lastTurn);
   const result = view.result ? { winner: view.result.winner ?? "draw", leaders: view.result.leaders, totals: view.result.totals } : null;
   const recorded = check(
-    await admin.rpc("zone_record", { p_match: row.id, p_user: userId, p_from: row.turns.length, p_plays: plays, p_result: result }),
+    await admin.rpc("zone_record", { p_match: row.id, p_user: userId, p_from: row.turns.length, p_turn: { plays, answers }, p_result: result }),
   ) as { status: string };
   return { match_id: row.id, status: recorded.status, view };
 }

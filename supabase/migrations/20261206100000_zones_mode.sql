@@ -581,10 +581,11 @@ begin
 end;
 $$;
 
--- Records the player's plays of one turn (the Edge Function): p_from is how many turns the match
--- had when the call read it, so two calls at once cannot both write. With p_result the match ends:
--- won, lost or drawn for the player (side a). No prizes for now.
-create function public.zone_record(p_match uuid, p_user uuid, p_from integer, p_plays jsonb, p_result jsonb)
+-- Records one turn of the player (the Edge Function): p_turn is {"plays": [...], "answers": [...]},
+-- the plays and the answers to the choices their effects asked (zones-choice.ts). p_from is how
+-- many turns the match had when the call read it, so two calls at once cannot both write. With
+-- p_result the match ends: won, lost or drawn for the player (side a). No prizes for now.
+create function public.zone_record(p_match uuid, p_user uuid, p_from integer, p_turn jsonb, p_result jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -601,7 +602,9 @@ begin
   if v_match.status <> 'active' then
     raise exception 'zone_finished' using errcode = '22023';
   end if;
-  if jsonb_typeof(p_plays) is distinct from 'array' then
+  if jsonb_typeof(p_turn) is distinct from 'object'
+     or jsonb_typeof(p_turn -> 'plays') is distinct from 'array'
+     or jsonb_typeof(coalesce(p_turn -> 'answers', '[]'::jsonb)) <> 'array' then
     raise exception 'invalid_request' using errcode = '22023';
   end if;
   if jsonb_array_length(v_match.turns) <> p_from then
@@ -611,7 +614,7 @@ begin
     raise exception 'zone_finished' using errcode = '22023';
   end if;
 
-  update public.zone_matches set turns = turns || jsonb_build_array(p_plays), updated_at = now() where id = p_match;
+  update public.zone_matches set turns = turns || jsonb_build_array(p_turn), updated_at = now() where id = p_match;
   if p_result is null then
     return jsonb_build_object('status', 'active');
   end if;

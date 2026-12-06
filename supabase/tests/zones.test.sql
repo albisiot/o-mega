@@ -120,16 +120,30 @@ begin
     assert sqlerrm = 'invalid_request', sqlerrm;
   end;
 
-  -- Turn 1, then a stale call for turn 1 again.
-  assert public.zone_record(v_match, pg_temp.u(1), 0, '[{"hid": 1, "zone": 0}]'::jsonb, null) ->> 'status' = 'active', 'turn 1';
+  -- A turn is {plays, answers}: a bare list of plays, or answers that are not a list, are refused.
   begin
     perform public.zone_record(v_match, pg_temp.u(1), 0, '[]'::jsonb, null);
+    assert false, 'a bare list';
+  exception when others then
+    assert sqlerrm = 'invalid_request', sqlerrm;
+  end;
+  begin
+    perform public.zone_record(v_match, pg_temp.u(1), 0, '{"plays": [], "answers": 1}'::jsonb, null);
+    assert false, 'answers not a list';
+  exception when others then
+    assert sqlerrm = 'invalid_request', sqlerrm;
+  end;
+
+  -- Turn 1, then a stale call for turn 1 again.
+  assert public.zone_record(v_match, pg_temp.u(1), 0, '{"plays": [{"hid": 1, "zone": 0}], "answers": [0]}'::jsonb, null) ->> 'status' = 'active', 'turn 1';
+  begin
+    perform public.zone_record(v_match, pg_temp.u(1), 0, '{"plays": []}'::jsonb, null);
     assert false, 'turn 1 twice';
   exception when others then
     assert sqlerrm = 'zone_stale', sqlerrm;
   end;
   begin
-    perform public.zone_record(v_match, pg_temp.u(2), 1, '[]'::jsonb, null);
+    perform public.zone_record(v_match, pg_temp.u(2), 1, '{"plays": []}'::jsonb, null);
     assert false, 'someone else''s match';
   exception when others then
     assert sqlerrm = 'zone_not_found', sqlerrm;
@@ -137,13 +151,13 @@ begin
 
   -- Turns 2-5, then the last one with the result.
   for t in 1..4 loop
-    perform public.zone_record(v_match, pg_temp.u(1), t, '[]'::jsonb, null);
+    perform public.zone_record(v_match, pg_temp.u(1), t, '{"plays": []}'::jsonb, null);
   end loop;
-  assert public.zone_record(v_match, pg_temp.u(1), 5, '[]'::jsonb, '{"winner": "a"}'::jsonb) ->> 'status' = 'won', 'won';
+  assert public.zone_record(v_match, pg_temp.u(1), 5, '{"plays": []}'::jsonb, '{"winner": "a"}'::jsonb) ->> 'status' = 'won', 'won';
   assert (select jsonb_array_length(turns) from public.zone_matches where id = v_match) = 6, 'six turns kept';
   assert (select finished_at is not null from public.zone_matches where id = v_match), 'finished';
   begin
-    perform public.zone_record(v_match, pg_temp.u(1), 6, '[]'::jsonb, null);
+    perform public.zone_record(v_match, pg_temp.u(1), 6, '{"plays": []}'::jsonb, null);
     assert false, 'a seventh turn';
   exception when others then
     assert sqlerrm = 'zone_finished', sqlerrm;
@@ -180,7 +194,7 @@ begin
     null;
   end;
   begin
-    perform public.zone_record((select id from made), pg_temp.u(1), 0, '[]'::jsonb, null);
+    perform public.zone_record((select id from made), pg_temp.u(1), 0, '{"plays": []}'::jsonb, null);
     assert false, 'a client records a turn';
   exception when insufficient_privilege then
     null;
