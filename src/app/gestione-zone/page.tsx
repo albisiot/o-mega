@@ -13,11 +13,12 @@ import { useRequireSignedIn } from "@/components/auth-provider";
 import { BackLink } from "@/components/comic-parts";
 import { LoadingScreen } from "@/components/loading-screen";
 import { ZoneCardEditor, type ZoneCardDraft } from "@/components/zone-card-editor";
+import { ZoneEffectText } from "@/components/zone-moment";
 import { describeServerError } from "@/lib/errors";
 import { getSupabase } from "@/lib/supabase/client";
 import { useIsAdmin } from "@/lib/use-is-admin";
 import { useLockedScreen } from "@/lib/use-locked-screen";
-import { fetchZoneCatalog, saveZoneCard, saveZoneEffect, zoneArtUrl } from "@/lib/zones";
+import { fetchZoneCatalog, saveZoneCard, saveZoneEffect, zoneArtUrl, zoneMomentOf } from "@/lib/zones";
 
 const RARITIES = ["delta", "gamma", "beta", "alfa", "omega"] as const;
 const RARITY_NAMES: Record<string, string> = { delta: "Delta", gamma: "Gamma", beta: "Beta", alfa: "Alfa", omega: "Omega" };
@@ -195,7 +196,7 @@ export default function ZoneValuesAdminPage() {
                   </span>
                   <span className="line-clamp-2 block text-[10px] leading-3 text-muted">
                     {row.effectSpec && <span className="mr-1 rounded-sm bg-comic-cyan px-0.5 text-[8px] font-black uppercase text-black">mod.</span>}
-                    {effect ?? "Nessun effetto."}
+                    {effect ? <ZoneEffectText moment={zoneMomentOf(row.code, row.effectSpec)} text={effect} /> : "Nessun effetto."}
                   </span>
                 </button>
                 <label className="flex shrink-0 flex-col items-center text-[9px] font-bold uppercase leading-3 text-faint">

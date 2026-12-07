@@ -17,11 +17,11 @@ import {
   type ZoneTemplateMoment,
   type ZoneTemplateParam,
 } from "@o-mega/game-engine";
-import { zoneArtUrl } from "@/lib/zones";
+import { ZoneEffectText } from "@/components/zone-moment";
+import { zoneArtUrl, zoneMomentOf } from "@/lib/zones";
 
 export type ZoneCardDraft = { cost: number; presence: number; effect: ZoneEffectSpec | null };
 
-const WHEN_NAMES: Record<string, string> = { arrive: "All'arrivo", ongoing: "Sempre", react: "Reazione", end_turn: "A fine turno" };
 const INPUT = "min-h-10 w-full min-w-0 rounded-md border-2 border-black bg-panel-raised px-2 text-[14px] font-bold";
 
 export function ZoneCardEditor({
@@ -128,7 +128,7 @@ export function ZoneCardEditor({
             {effect === null ? (
               <p className="text-[12px] leading-4 text-muted">
                 {own?.text
-                  ? `L'effetto scritto nel motore per questa carta${own.when ? ` (${WHEN_NAMES[own.when] ?? own.when})` : ""}. Per cambiarlo, scegli «Personalizzato».`
+                  ? "L'effetto scritto nel motore per questa carta. Per cambiarlo, scegli «Personalizzato»."
                   : "Questa carta non ha un effetto nel motore. Scegli «Personalizzato» per dargliene uno."}
               </p>
             ) : (
@@ -166,7 +166,7 @@ export function ZoneCardEditor({
 
             <p className="border-l-4 border-comic-yellow bg-panel px-2 py-1.5 text-[12px] font-semibold leading-4">
               <span className="block text-[10px] font-extrabold uppercase text-faint">Come la leggono i giocatori</span>
-              {text ?? <span className="text-faint">Nessun effetto.</span>}
+              {text ? <ZoneEffectText moment={zoneMomentOf(code, effect)} text={text} /> : <span className="text-faint">Nessun effetto.</span>}
             </p>
             {effect !== null && (
               <p className="text-[11px] leading-4 text-muted">

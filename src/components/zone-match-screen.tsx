@@ -10,6 +10,7 @@
 
 import { useState, type MouseEvent, type ReactNode } from "react";
 import type { Side, ZoneChoice, ZonePlay, ZoneView, ZoneViewHandCard, ZoneViewUnit } from "@o-mega/game-engine";
+import { ZoneEffectText } from "@/components/zone-moment";
 import { TUTORIAL_ABILITIES } from "@/config/tutorial";
 import { describeZoneChange, describeZoneIntel, describeZoneLine, zoneArtUrl, type ZoneCardInfo, type ZoneThreatInfo } from "@/lib/zones";
 
@@ -206,7 +207,15 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
               · Presenza {focus.presence ?? "?"}
               {focused ? ` · Costo ${focused.cost}` : ""}
             </span>
-            {focused && (focused.effect ? <span> — {focused.effect}</span> : <span className="text-faint"> — Nessun effetto.</span>)}
+            {focused &&
+              (focused.effect ? (
+                <span>
+                  {" "}
+                  — <ZoneEffectText moment={focused.moment} text={focused.effect} />
+                </span>
+              ) : (
+                <span className="text-faint"> — Nessun effetto.</span>
+              ))}
           </p>
           {focus.canActivate && focus.uid !== null && (
             <button
@@ -251,7 +260,10 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
           </div>
         </div>
       ) : choice ? (
-        <ChoicePanel choice={choice} busy={busy} nameOf={nameOf} threatName={threatName} effectOf={(code) => cardOf(code)?.effect ?? null} onAnswer={(answer) => onAnswer?.(answer)} />
+        <ChoicePanel choice={choice} busy={busy} nameOf={nameOf} threatName={threatName} effectOf={(code) => {
+            const card = cardOf(code);
+            return card?.effect ? { text: card.effect, moment: card.moment } : null;
+          }} onAnswer={(answer) => onAnswer?.(answer)} />
       ) : (
         <>
       <div className="mx-auto w-full max-w-md shrink-0 overflow-x-auto overscroll-contain px-2 pb-1">
@@ -368,7 +380,7 @@ function ChoicePanel({
   busy: boolean;
   nameOf: (code: string) => string;
   threatName: (id: string) => string;
-  effectOf: (code: string) => string | null;
+  effectOf: (code: string) => { text: string; moment: string | null } | null;
   onAnswer: (answer: number) => void;
 }) {
   const effect = choice.source ? effectOf(choice.source) : null;
@@ -378,7 +390,11 @@ function ChoicePanel({
     <div className="mx-auto flex max-h-[46%] min-h-0 w-full max-w-md shrink-0 flex-col gap-1.5 border-t-[3px] border-black bg-panel px-3 pb-[calc(env(safe-area-inset-bottom)+8px)] pt-2" role="group" aria-label="Scegli">
       <div>
         <h2 className="font-display text-lg uppercase leading-6">{choice.source ? nameOf(choice.source) : "Un tuo effetto"}: scegli</h2>
-        {effect && <p className="line-clamp-2 text-[11px] leading-[14px] text-muted">{effect}</p>}
+        {effect && (
+          <p className="line-clamp-2 text-[11px] leading-[14px] text-muted">
+            <ZoneEffectText moment={effect.moment} text={effect.text} />
+          </p>
+        )}
       </div>
       <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain">
         {choice.options.map((option) => (

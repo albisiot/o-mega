@@ -3,6 +3,7 @@
 // Modalità a zone (docs/ZONES.md): the deck of twelve different characters, picked from the
 // player's collection. A tap puts a character in or takes it out; «Mazzo automatico» fills it.
 
+import { ZoneEffectText } from "@/components/zone-moment";
 import { autoZoneDeck, zoneArtUrl, type ZoneOwnedCard } from "@/lib/zones";
 
 const RARITY_LETTERS: Record<string, string> = { delta: "Δ", gamma: "Γ", beta: "Β", alfa: "Α", omega: "Ω" };
@@ -72,7 +73,9 @@ export function ZoneDeckPicker({
                   <span className="block truncate text-[12px] font-extrabold leading-4">
                     {card.name} <span className="font-bold text-faint">{RARITY_LETTERS[card.rarity] ?? ""}</span>
                   </span>
-                  <span className="line-clamp-2 block text-[10px] leading-3 text-muted">{card.effect ?? "Nessun effetto."}</span>
+                  <span className="line-clamp-2 block text-[10px] leading-3 text-muted">
+                    {card.effect ? <ZoneEffectText moment={card.moment} text={card.effect} /> : "Nessun effetto."}
+                  </span>
                 </span>
                 <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full border-2 border-black bg-white px-1 text-[13px] font-black text-black" aria-label={`Presenza ${card.presence}`}>
                   {card.presence}

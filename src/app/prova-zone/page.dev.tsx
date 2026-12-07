@@ -99,6 +99,7 @@ const CARDS: ZoneOwnedCard[] = CHARACTERS.map(([code, name, faction, rarity]) =>
   cost: ZONE_CARD_PROPOSALS[code].cost,
   presence: ZONE_CARD_PROPOSALS[code].presence,
   effect: ZONE_CARD_PROPOSALS[code].text,
+  moment: ZONE_CARD_PROPOSALS[code].when,
   effectSpec: null,
 })).sort((x, y) => x.cost - y.cost || x.code.localeCompare(y.code));
 const BY_CODE = new Map<string, ZoneCardInfo>(CARDS.map((c) => [c.code, c]));

@@ -6,11 +6,13 @@
 // so a change of rule there needs a line here too.
 
 import { useState, type ReactNode } from "react";
+import { ZoneMomentTag } from "@/components/zone-moment";
 import { balance } from "@/config/balance";
 
 const Z = balance.zones;
 
-type Entry = { term: string; text: ReactNode };
+/** `moment`: the term is shown as that moment's coloured tag (zone-moment.tsx). */
+type Entry = { term: string; text: ReactNode; moment?: string };
 
 const TABS = [
   { key: "rules", label: "Come si gioca" },
@@ -64,18 +66,19 @@ const RULES: Entry[] = [
 ];
 
 const MOMENTS: Entry[] = [
-  { term: "All'arrivo", text: "Agisce una volta, quando la carta si scopre." },
-  { term: "Sempre", text: "Vale finché la carta è in gioco e non è zittita. Se la carta lascia il quartiere, l'effetto smette." },
-  { term: "Quando… (reazione)", text: "Agisce ogni volta che succede il fatto scritto: una carta arriva, viene eliminata, spostata, scartata…" },
-  { term: "A fine turno", text: "Agisce alla fine di ogni turno, dopo che tutte le carte si sono scoperte." },
-  { term: "A inizio turno", text: "Agisce all'inizio di ogni turno dopo quello del suo arrivo, quando hai già pescato e sai quanta Carica hai." },
+  { term: "All'arrivo", moment: "arrive", text: "Agisce una volta, quando la carta si scopre." },
+  { term: "Sempre", moment: "ongoing", text: "Vale finché la carta è in gioco e non è zittita. Se la carta lascia il quartiere, l'effetto smette." },
+  { term: "Quando… (reazione)", moment: "react", text: "Agisce ogni volta che succede il fatto scritto: una carta arriva, viene eliminata, spostata, scartata…" },
+  { term: "A fine turno", moment: "end_turn", text: "Agisce alla fine di ogni turno, dopo che tutte le carte si sono scoperte." },
+  { term: "A inizio turno", moment: "start_turn", text: "Agisce all'inizio di ogni turno dopo quello del suo arrivo, quando hai già pescato e sai quanta Carica hai." },
   {
-    term: "All'attivazione",
+    term: "Attiva",
+    moment: "activate",
     text: "La usi tu, una volta per partita, dal turno dopo l'arrivo, senza spendere Carica: tocca la carta in gioco, poi «Attiva». La carta mostra «A» quando si può attivare e «ON» quando è prenotata; agisce quando il tuo lato si svela, prima delle carte che giochi.",
   },
-  { term: "Inizio partita", text: "Agisce prima della prima mano, mentre la carta è ancora nel mazzo (per esempio per partire in mano)." },
-  { term: "Allo scarto", text: "Agisce quando un effetto scarta questa carta dalla mano o dal mazzo." },
-  { term: "Obiettivo", text: "Un compito scritto sulla carta. Si controlla a fine turno, con la carta in mano o in gioco: la prima volta che è compiuto dà la ricompensa, una volta sola per partita." },
+  { term: "Inizio partita", moment: "game_start", text: "Agisce prima della prima mano, mentre la carta è ancora nel mazzo (per esempio per partire in mano)." },
+  { term: "Allo scarto", moment: "discard", text: "Agisce quando un effetto scarta questa carta dalla mano o dal mazzo." },
+  { term: "Obiettivo", moment: "objective", text: "Un compito scritto sulla carta. Si controlla a fine turno, con la carta in mano o in gioco: la prima volta che è compiuto dà la ricompensa, una volta sola per partita." },
   {
     term: "«A tua scelta»",
     text: "Quando un tuo effetto ha più possibilità, il gioco si ferma e te le propone, ciascuna con ciò che cambia sul tabellone. Tocca quella che vuoi; se l'effetto è facoltativo c'è anche «Non usare l'effetto».",
@@ -144,10 +147,14 @@ export function ZoneRulesSheet({ onClose, initialTab = "rules" }: { onClose: () 
       </nav>
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <dl key={tab} className="mx-auto flex w-full max-w-md flex-col gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+16px)]">
-          {tab === "moments" && <p className="text-[12px] leading-4 text-muted">Ogni personaggio ha un effetto. Il suo testo dice quando agisce e che cosa fa.</p>}
+          {tab === "moments" && (
+            <p className="text-[12px] leading-4 text-muted">
+              Ogni personaggio ha un effetto. L&apos;etichetta colorata prima del testo dice quando agisce, sempre con lo stesso colore; il testo dice che cosa fa.
+            </p>
+          )}
           {entries.map((e) => (
             <div key={e.term} className="rounded-md border-2 border-black bg-panel px-2.5 py-2">
-              <dt className="text-[13px] font-extrabold leading-5 text-comic-yellow">{e.term}</dt>
+              <dt className="text-[13px] font-extrabold leading-5 text-comic-yellow">{e.moment ? <ZoneMomentTag moment={e.moment} /> : e.term}</dt>
               <dd className="text-[13px] leading-[18px]">{e.text}</dd>
             </div>
           ))}

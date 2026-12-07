@@ -8,6 +8,7 @@
 import {
   checkZoneEffectSpec,
   describeZoneEffectSpec,
+  zoneEffectSpecMoment,
   ZONE_CARD_PROPOSALS,
   type ZoneChoice,
   type ZoneChoiceChange,
@@ -34,9 +35,20 @@ export type ZoneCardInfo = {
   presence: number;
   /** The effect's text; null for a character without one. */
   effect: string | null;
+  /** When the effect acts (zone-moment.tsx); null without one. */
+  moment: string | null;
   /** The effect an admin set in the EDITOR; null: the engine's own (ZONE_CARD_PROPOSALS). */
   effectSpec: ZoneEffectSpec | null;
 };
+
+/** When a card's effect acts: the EDITOR's template, or the engine's own; null without an effect. */
+export function zoneMomentOf(code: string, spec: ZoneEffectSpec | null): string | null {
+  if (spec) {
+    const moment = zoneEffectSpecMoment(spec);
+    return moment === "none" ? null : moment;
+  }
+  return ZONE_CARD_PROPOSALS[code]?.when ?? null;
+}
 
 /** The spec saved in zone_cards.effect, if the engine takes it (else the card keeps its own effect, as on the server). */
 function specOf(value: unknown): ZoneEffectSpec | null {
@@ -84,6 +96,7 @@ export async function fetchZoneCatalog(): Promise<ZoneCatalog> {
       cost: row.cost,
       presence: row.presence,
       effect: spec ? describeZoneEffectSpec(spec) : (ZONE_CARD_PROPOSALS[d.code]?.text ?? null),
+      moment: zoneMomentOf(d.code, spec),
       effectSpec: spec,
     };
     byCode.set(d.code, info);
