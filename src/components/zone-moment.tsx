@@ -41,6 +41,16 @@ export function ZoneMomentTag({ moment, className = "" }: { moment: string | nul
   );
 }
 
+/**
+ * A small bar of the moment's colour, for a card too small for the tag (the hand in a match). A
+ * bar, not a dot: the yellow of «All'arrivo» would look like the round yellow Costo.
+ */
+export function ZoneMomentBar({ moment, className = "" }: { moment: string | null | undefined; className?: string }) {
+  const style = moment ? ZONE_MOMENTS[moment] : undefined;
+  if (!style) return <span aria-hidden className={`block h-1.5 ${className}`} />;
+  return <span role="img" aria-label={style.label} title={style.label} className={`block h-1.5 rounded-full ${style.tag} ${className}`} />;
+}
+
 /** The words of a text, with the moments it quotes («All'arrivo») in their colour. */
 function withQuotedMoments(text: string): ReactNode[] {
   const parts: ReactNode[] = [];

@@ -10,7 +10,7 @@
 
 import { useState, type MouseEvent, type ReactNode } from "react";
 import type { Side, ZoneChoice, ZonePlay, ZoneView, ZoneViewHandCard, ZoneViewUnit } from "@o-mega/game-engine";
-import { ZoneEffectText } from "@/components/zone-moment";
+import { ZoneEffectText, ZoneMomentBar } from "@/components/zone-moment";
 import { TUTORIAL_ABILITIES } from "@/config/tutorial";
 import { describeZoneChange, describeZoneIntel, describeZoneLine, zoneArtUrl, type ZoneCardInfo, type ZoneThreatInfo } from "@/lib/zones";
 
@@ -292,6 +292,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
                     <span className="absolute right-0 top-[42px] flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-black bg-white px-0.5 text-[11px] font-black leading-none text-black">
                       {h.presence}
                     </span>
+                    <ZoneMomentBar moment={info?.moment} className="mx-0.5 mt-0.5" />
                     <span className="truncate pt-0.5 text-center text-[9px] font-bold leading-3">{info?.name ?? h.code}</span>
                   </button>
                 </li>
