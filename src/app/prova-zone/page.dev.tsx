@@ -12,6 +12,7 @@
 //   /prova-zone/?s=fine       the end of a match played by the bot on both sides
 //   /prova-zone/?s=scelta     turn 4: Postilla asks which card to take 1 Presenza from
 //   /prova-zone/?s=coperte    turn 6: covered cards of the bot's, and what the player has seen
+//   /prova-zone/?s=guida      the players' guide (also -effetti, -parole for its other tabs)
 //   /prova-zone/?s=scheda     EDITOR → Quartieri: Postilla's sheet with its own effect
 //   /prova-zone/?s=scheda-mod the same sheet with an effect built from a template
 
@@ -38,6 +39,7 @@ import {
 import { ZoneCardEditor } from "@/components/zone-card-editor";
 import { ZoneDeckPicker } from "@/components/zone-deck-picker";
 import { ZoneMatchScreen } from "@/components/zone-match-screen";
+import { ZoneRulesSheet } from "@/components/zone-rules";
 import { balance } from "@/config/balance";
 import { useLockedScreen } from "@/lib/use-locked-screen";
 import type { ZoneCardInfo, ZoneOwnedCard, ZoneThreatInfo } from "@/lib/zones";
@@ -182,6 +184,9 @@ const SCENES: Record<string, () => { deck: string[]; local: Local } | null> = {
   fine: () => ({ deck: FIRST_DECK, local: autoplay(newMatch(FIRST_DECK, 7), 6) }),
   scelta: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 1), 6, true) }),
   coperte: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 2, COVERING_BOT), 5) }),
+  guida: () => null,
+  "guida-effetti": () => null,
+  "guida-parole": () => null,
   scheda: () => null,
   "scheda-mod": () => null,
 };
@@ -196,6 +201,15 @@ function Scene() {
     (window as unknown as { __SCENES: string[] }).__SCENES = Object.keys(SCENES);
     document.documentElement.dataset.done = "1";
   }, []);
+
+  if (scene.startsWith("guida")) {
+    const tab = scene === "guida-effetti" ? "moments" : scene === "guida-parole" ? "words" : "rules";
+    return (
+      <main className="game-shell relative">
+        <ZoneRulesSheet initialTab={tab} onClose={() => undefined} />
+      </main>
+    );
+  }
 
   if (scene === "scheda" || scene === "scheda-mod") {
     const effect = scene === "scheda-mod" ? checkZoneEffectSpec({ template: "ongoing_foes", params: { amount: 2, scope: "here", cond: "losing" } }) : null;
@@ -235,6 +249,13 @@ function Scene() {
           }}
           onNewMatch={() => setState({ local: newMatch(deck, 7 + state.round + 1), round: state.round + 1 })}
           onChangeDeck={() => setState(null)}
+          leading={<span className="btn btn-ghost h-8 w-8 shrink-0 px-0 text-[15px]">←</span>}
+          trailing={
+            <>
+              <span className="btn btn-ghost h-8 w-8 shrink-0 px-0 text-[15px]">?</span>
+              {status === "active" && <span className="btn btn-ghost h-8 shrink-0 px-2 text-[11px]">Abbandona</span>}
+            </>
+          }
         />
       </main>
     );

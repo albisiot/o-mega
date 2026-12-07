@@ -15,6 +15,7 @@ import { LoadingScreen } from "@/components/loading-screen";
 import { ReturnLink } from "@/components/return-link";
 import { ZoneDeckPicker } from "@/components/zone-deck-picker";
 import { ZoneMatchScreen } from "@/components/zone-match-screen";
+import { ZoneRulesSheet } from "@/components/zone-rules";
 import { balance } from "@/config/balance";
 import { describeServerError } from "@/lib/errors";
 import { statusOf, useModeAvailability } from "@/lib/mode-availability";
@@ -49,6 +50,7 @@ export default function ZonePage() {
   const [pending, setPending] = useState<{ turn: number; plays: ZonePlay[]; answers: number[]; activations: number[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [guide, setGuide] = useState(false);
   useLockedScreen(Boolean(session));
 
   useEffect(() => {
@@ -105,7 +107,7 @@ export default function ZonePage() {
     const play = (plays: ZonePlay[], activations: number[]) => send({ turn: match.view.turn, plays, answers: [], activations });
     const answer = (index: number) => pending && send({ ...pending, answers: [...pending.answers, index] });
     return (
-      <main className="game-shell">
+      <main className="game-shell relative">
         <ZoneMatchScreen
           view={match.view}
           status={match.status}
@@ -127,30 +129,39 @@ export default function ZonePage() {
             </ReturnLink>
           }
           trailing={
-            match.status === "active" ? (
-              <button
-                type="button"
-                onClick={async () => {
-                  await abandonZoneMatch(match.matchId).catch(() => false);
-                  setPending(null);
-                  setMatch(null);
-                }}
-                className="btn btn-ghost h-8 shrink-0 px-2 text-[11px]"
-              >
-                Abbandona
+            <>
+              <button type="button" onClick={() => setGuide(true)} aria-label="Guida ai Quartieri" className="btn btn-ghost h-8 w-8 shrink-0 px-0 text-[15px]">
+                ?
               </button>
-            ) : null
+              {match.status === "active" ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await abandonZoneMatch(match.matchId).catch(() => false);
+                    setPending(null);
+                    setMatch(null);
+                  }}
+                  className="btn btn-ghost h-8 shrink-0 px-2 text-[11px]"
+                >
+                  Abbandona
+                </button>
+              ) : null}
+            </>
           }
         />
+        {guide && <ZoneRulesSheet onClose={() => setGuide(false)} />}
       </main>
     );
   }
 
   return (
-    <div className="game-shell text-foreground">
+    <div className="game-shell relative text-foreground">
       <header className="mx-auto flex w-full max-w-md shrink-0 items-center gap-2 px-3 pb-1 pt-2">
         <BackLink href="/gioca" />
-        <h1 className="font-display text-2xl uppercase leading-8">Quartieri</h1>
+        <h1 className="min-w-0 flex-1 font-display text-2xl uppercase leading-8">Quartieri</h1>
+        <button type="button" onClick={() => setGuide(true)} className="btn btn-ghost min-h-9 shrink-0 px-2.5 text-[12px]">
+          Come si gioca
+        </button>
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto flex w-full max-w-md flex-col gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-1">
@@ -158,7 +169,10 @@ export default function ZonePage() {
           {error && <p className="text-sm font-bold text-comic-magenta">{error}</p>}
           <p className="text-[12px] leading-4 text-muted">
             Tre quartieri di Nuova Megara, sei turni contro il bot. A ogni turno hai tanta Carica quanto il numero del turno: gioca le carte a faccia in giù, poi si
-            svelano insieme. Vince chi ha più Presenza in due quartieri su tre. Le carte non si perdono.
+            svelano insieme. Vince chi ha più Presenza in due quartieri su tre. Le carte non si perdono.{" "}
+            <button type="button" onClick={() => setGuide(true)} className="font-bold text-comic-cyan underline">
+              Leggi tutte le regole e gli effetti
+            </button>
           </p>
           {cards && cards.length < DECK_SIZE ? (
             <p className="text-[13px] leading-5">
@@ -179,6 +193,7 @@ export default function ZonePage() {
           )}
         </div>
       </main>
+      {guide && <ZoneRulesSheet onClose={() => setGuide(false)} />}
     </div>
   );
 }
