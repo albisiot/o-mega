@@ -172,6 +172,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
                         token={null}
                         presence={card.presence}
                         rarity={cardOf(card.code)?.rarity}
+                        moment={cardOf(card.code)?.moment}
                         pending
                         onClick={(event) => {
                           event.stopPropagation();
@@ -459,6 +460,7 @@ function Slots({
         presence={u.presence}
         covered={u.covered}
         rarity={u.code ? cardOf(u.code)?.rarity : undefined}
+        moment={u.code ? cardOf(u.code)?.moment : undefined}
         fresh={u.turn === lastTurn}
         silenced={u.silenced}
         foe={u.side === "b"}
@@ -489,6 +491,7 @@ function MiniCard({
   presence,
   covered = false,
   rarity,
+  moment,
   fresh = false,
   silenced = false,
   pending = false,
@@ -503,6 +506,8 @@ function MiniCard({
   /** Face down: an effect of the other side hides it. */
   covered?: boolean;
   rarity?: string;
+  /** When its effect acts: a bar of that colour along the bottom, as on the cards in hand. */
+  moment?: string | null;
   fresh?: boolean;
   silenced?: boolean;
   pending?: boolean;
@@ -543,6 +548,7 @@ function MiniCard({
           {activating ? "ON" : "A"}
         </span>
       )}
+      {!covered && moment && <ZoneMomentBar moment={moment} className={`absolute bottom-[3px] left-[3px] right-[19px] ring-1 ring-black ${silenced ? "grayscale" : ""}`} />}
       <span className="absolute bottom-0 right-0 min-w-4 rounded-tl-sm bg-white px-0.5 text-center text-[10px] font-black leading-4 text-black">{presence ?? "?"}</span>
     </span>
   );
