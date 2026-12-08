@@ -6,7 +6,7 @@
 // so a change of rule there needs a line here too.
 
 import { useState, type ReactNode } from "react";
-import { ZoneMomentTag } from "@/components/zone-moment";
+import { ZoneMomentBar, ZoneMomentTag } from "@/components/zone-moment";
 import { balance } from "@/config/balance";
 
 const Z = balance.zones;
@@ -149,12 +149,21 @@ export function ZoneRulesSheet({ onClose, initialTab = "rules" }: { onClose: () 
         <dl key={tab} className="mx-auto flex w-full max-w-md flex-col gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+16px)]">
           {tab === "moments" && (
             <p className="text-[12px] leading-4 text-muted">
-              Ogni personaggio ha un effetto. L&apos;etichetta colorata prima del testo dice quando agisce, sempre con lo stesso colore; il testo dice che cosa fa.
+              Ogni personaggio ha un effetto. L&apos;etichetta colorata prima del testo dice quando agisce, sempre con lo stesso colore; il testo dice che cosa fa. Sulle carte piccole (in mano, sul tabellone, nella scelta del mazzo) lo stesso colore è una barretta sotto l&apos;immagine.
             </p>
           )}
           {entries.map((e) => (
             <div key={e.term} className="rounded-md border-2 border-black bg-panel px-2.5 py-2">
-              <dt className="text-[13px] font-extrabold leading-5 text-comic-yellow">{e.moment ? <ZoneMomentTag moment={e.moment} /> : e.term}</dt>
+              <dt className="text-[13px] font-extrabold leading-5 text-comic-yellow">
+                {e.moment ? (
+                  <span className="flex items-center gap-1">
+                    <ZoneMomentTag moment={e.moment} />
+                    <ZoneMomentBar moment={e.moment} className="w-9 ring-1 ring-black" />
+                  </span>
+                ) : (
+                  e.term
+                )}
+              </dt>
               <dd className="text-[13px] leading-[18px]">{e.text}</dd>
             </div>
           ))}
