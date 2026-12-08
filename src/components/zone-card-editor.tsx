@@ -17,7 +17,7 @@ import {
   type ZoneTemplateMoment,
   type ZoneTemplateParam,
 } from "@o-mega/game-engine";
-import { ZoneEffectText } from "@/components/zone-moment";
+import { ZoneEffectText, ZoneMomentBar } from "@/components/zone-moment";
 import { zoneArtUrl, zoneMomentOf } from "@/lib/zones";
 
 export type ZoneCardDraft = { cost: number; presence: number; effect: ZoneEffectSpec | null };
@@ -60,6 +60,7 @@ export function ZoneCardEditor({
   })();
   const changed = cost !== initial.cost || presence !== initial.presence || JSON.stringify(effect) !== JSON.stringify(initial.effect);
   const text = effect ? describeZoneEffectSpec(effect) : (own?.text ?? null);
+  const shownMoment = zoneMomentOf(code, effect);
 
   const pickTemplate = (templateCode: string) => {
     const t = zoneEffectTemplate(templateCode);
@@ -82,9 +83,10 @@ export function ZoneCardEditor({
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-background" role="dialog" aria-label={`Scheda di ${name}`}>
       <header className="mx-auto flex w-full max-w-md shrink-0 items-center gap-2 px-3 pb-2 pt-2">
-        <span className="h-12 w-10 shrink-0 overflow-hidden rounded-sm bg-black">
+        <span className="relative h-12 w-10 shrink-0 overflow-hidden rounded-sm bg-black">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={zoneArtUrl(code)} alt="" className="h-full w-full object-cover object-[50%_18%]" />
+          {text && shownMoment && <ZoneMomentBar moment={shownMoment} className="absolute bottom-[2px] left-[2px] right-[2px] ring-1 ring-black" />}
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-display text-xl uppercase leading-6">{name}</h2>
@@ -166,7 +168,7 @@ export function ZoneCardEditor({
 
             <p className="border-l-4 border-comic-yellow bg-panel px-2 py-1.5 text-[12px] font-semibold leading-4">
               <span className="block text-[10px] font-extrabold uppercase text-faint">Come la leggono i giocatori</span>
-              {text ? <ZoneEffectText moment={zoneMomentOf(code, effect)} text={text} /> : <span className="text-faint">Nessun effetto.</span>}
+              {text ? <ZoneEffectText moment={shownMoment} text={text} /> : <span className="text-faint">Nessun effetto.</span>}
             </p>
             {effect !== null && (
               <p className="text-[11px] leading-4 text-muted">

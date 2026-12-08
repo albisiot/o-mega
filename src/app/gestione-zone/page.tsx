@@ -13,7 +13,7 @@ import { useRequireSignedIn } from "@/components/auth-provider";
 import { BackLink } from "@/components/comic-parts";
 import { LoadingScreen } from "@/components/loading-screen";
 import { ZoneCardEditor, type ZoneCardDraft } from "@/components/zone-card-editor";
-import { ZoneEffectText } from "@/components/zone-moment";
+import { ZoneEffectText, ZoneMomentBar } from "@/components/zone-moment";
 import { describeServerError } from "@/lib/errors";
 import { getSupabase } from "@/lib/supabase/client";
 import { useIsAdmin } from "@/lib/use-is-admin";
@@ -174,13 +174,15 @@ export default function ZoneValuesAdminPage() {
             const presence = draft?.presence ?? (row.presence === null ? "" : String(row.presence));
             const changed = draft !== undefined;
             const effect = effectText(row);
+            const moment = zoneMomentOf(row.code, row.effectSpec);
             const setDraft = (field: "cost" | "presence", value: string) =>
               setDrafts({ ...drafts, [row.definitionId]: { cost, presence, [field]: value.replace(/\D/g, "").slice(0, 2) } });
             return (
               <li key={row.definitionId} className={`flex items-center gap-2 rounded-md border-2 p-1 ${row.cost === null ? "border-comic-yellow" : "border-black"} bg-panel`}>
-                <span className="h-11 w-9 shrink-0 overflow-hidden rounded-sm bg-black">
+                <span className="relative h-11 w-9 shrink-0 overflow-hidden rounded-sm bg-black">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={zoneArtUrl(row.code)} alt="" className="h-full w-full object-cover object-[50%_18%]" />
+                  {effect && moment && <ZoneMomentBar moment={moment} className="absolute bottom-[2px] left-[2px] right-[2px] ring-1 ring-black" />}
                 </span>
                 <button
                   type="button"
@@ -196,7 +198,7 @@ export default function ZoneValuesAdminPage() {
                   </span>
                   <span className="line-clamp-2 block text-[10px] leading-3 text-muted">
                     {row.effectSpec && <span className="mr-1 rounded-sm bg-comic-cyan px-0.5 text-[8px] font-black uppercase text-black">mod.</span>}
-                    {effect ? <ZoneEffectText moment={zoneMomentOf(row.code, row.effectSpec)} text={effect} /> : "Nessun effetto."}
+                    {effect ? <ZoneEffectText moment={moment} text={effect} /> : "Nessun effetto."}
                   </span>
                 </button>
                 <label className="flex shrink-0 flex-col items-center text-[9px] font-bold uppercase leading-3 text-faint">
