@@ -166,6 +166,7 @@ const CONDITIONS: Option[] = [
   { value: "unspent", label: "se ti è avanzata Carica" },
   { value: "foe_unspent", label: "se all'avversario è avanzata Carica" },
   { value: "drawn_this_turn", label: "se l'hai pescata in questo turno" },
+  { value: "mixed_family", label: "se qui hai una carta di un'altra famiglia" },
   { value: "late", label: "dal turno 4 in poi" },
   ...Object.entries(ZONE_ABILITY_NAMES).map(([code, name]) => ({ value: `threat_${code}`, label: `se la Minaccia di questo quartiere chiede ${name}` })),
 ];
@@ -191,6 +192,7 @@ function holds(g: ZoneGame, self: ZoneUnit, cond: string): boolean {
   if (cond === "unspent") return unspentCharge(g, self.side) > 0;
   if (cond === "foe_unspent") return unspentCharge(g, otherSide(self.side)) > 0;
   if (cond === "drawn_this_turn") return self.memo.drawnTurn === g.s.turn;
+  if (cond === "mixed_family") return self.family !== null && mine.some((u) => u !== self && u.code !== null && !hasFamily(u, self.family!));
   if (cond === "late") return g.s.turn >= 4;
   if (cond.startsWith("threat_")) return threatRequires(g, self.zone, cond.slice(7));
   return false;
@@ -976,11 +978,20 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "priciest", label: "quella di Costo più alto" },
         { value: "strongest", label: "quella con più Presenza" },
       ]),
-      choice("mode", "Come", [{ value: "less", label: "costano meno" }, { value: "more", label: "costano di più" }]),
+      choice("mode", "Come", [
+        { value: "less", label: "costano meno" },
+        { value: "more", label: "costano di più" },
+        { value: "random", label: "prendono un Costo a caso da 1 a 6" },
+      ]),
       num("amount", "Quanto", 1, 3, 1),
     ],
     text: (p) => {
       const all = s(p, "which") === "all";
+      if (s(p, "mode") === "random") {
+        const where = s(p, "whose") === "you" ? "della tua mano" : "della mano dell'avversario";
+        const who = all ? `Le carte ${where}` : `${capitalized({ random: "una carta a caso", priciest: "la carta di Costo più alto", strongest: "la carta con più Presenza" }[s(p, "which")] ?? "")} ${where}`;
+        return `${who} ${all ? "prendono" : "prende"} un Costo a caso da 1 a 6 per il resto della partita.`;
+      }
       const where = s(p, "whose") === "you" ? "della tua mano" : "della mano dell'avversario";
       const who = all ? `Le carte ${where}` : `${capitalized({ random: "una carta a caso", priciest: "la carta di Costo più alto", strongest: "la carta con più Presenza" }[s(p, "which")] ?? "")} ${where}`;
       return `${who} ${all ? "costano" : "costa"} ${n(p, "amount")} ${s(p, "mode") === "less" ? "in meno" : "in più"} per il resto della partita.`;
@@ -991,7 +1002,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         const delta = s(p, "mode") === "less" ? -n(p, "amount") : n(p, "amount");
         const which = s(p, "which");
         const hit = which === "all" ? g.s.sides[side].hand : [pickHandCard(g, side, which, 9)].filter((h): h is ZoneHandCard => !!h);
-        for (const h of hit) h.costDelta += delta;
+        for (const h of hit) h.costDelta = s(p, "mode") === "random" ? 1 + Math.floor(g.rng() * 6) - h.card.cost : h.costDelta + delta;
       },
     }),
   },
@@ -1336,6 +1347,68 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "arrive_tokens_per",
+    moment: "arrive",
+    label: "Mette pedine per ogni pedina in gioco",
+    params: [
+      choice("whose", "Quali pedine contare", [{ value: "you", label: "le tue" }, { value: "all", label: "tutte" }]),
+      choice("where", "Dove metterle", [{ value: "each", label: "una in ogni quartiere, per ciascuna" }, { value: "here", label: "una in questo quartiere, per ciascuna" }]),
+      num("presence", "Presenza di ognuna", 1, 8, 2),
+    ],
+    text: (p) => {
+      const whose = s(p, "whose") === "you" ? "tua pedina" : "pedina";
+      const where = s(p, "where") === "each" ? "in ogni quartiere" : "in questo quartiere";
+      return `Per ogni ${whose} in gioco, metti ${where} una pedina da ${n(p, "presence")} Presenza, dove c'è posto.`;
+    },
+    build: (p) => ({
+      arrive: (g, self) => {
+        const count = g.s.units.filter((u) => u.code === null && (s(p, "whose") === "all" || u.side === self.side)).length;
+        const zones = s(p, "where") === "each" ? g.s.districts.map((_, z) => z) : [self.zone];
+        for (let i = 0; i < count; i++) for (const z of zones) addToken(g, self.side, z, "Pedina", n(p, "presence"));
+      },
+    }),
+  },
+  {
+    code: "arrive_silence_moment",
+    moment: "arrive",
+    label: "Toglie l'effetto alle carte di un momento",
+    params: [
+      choice("who", "A chi", [{ value: "all_here", label: "le altre carte qui" }, { value: "foes_here", label: "le carte avversarie qui" }, { value: "foes_all", label: "tutte le carte avversarie" }]),
+      choice("which", "Con quale effetto", [
+        { value: "not_arrive_ongoing_activate", label: "tutte tranne All'arrivo, Sempre e Attiva" },
+        { value: "ongoing", label: "solo Sempre" },
+        { value: "react", label: "solo Quando…" },
+        { value: "turns", label: "solo A fine turno e A inizio turno" },
+        { value: "activate", label: "solo Attiva" },
+      ]),
+    ],
+    text: (p) => {
+      const who = { all_here: "Le altre carte di questo quartiere", foes_here: "Le carte avversarie di questo quartiere", foes_all: "Tutte le carte avversarie" }[s(p, "who")] ?? "";
+      const which =
+        {
+          not_arrive_ongoing_activate: "con un effetto che non sia «All'arrivo», «Sempre» o «Attiva»",
+          ongoing: "con un effetto «Sempre»",
+          react: "con un effetto «Quando…»",
+          turns: "con un effetto «A fine turno» o «A inizio turno»",
+          activate: "con un effetto «Attiva»",
+        }[s(p, "which")] ?? "";
+      return `${who} ${which} perdono il loro effetto.`;
+    },
+    build: (p) => ({
+      arrive: (g, self) => {
+        const who = s(p, "who");
+        const pool = who === "all_here" ? unitsIn(g, self.zone).filter((u) => u !== self) : foes(g, self, who === "foes_here");
+        const which = s(p, "which");
+        const fits = (m: string | null) =>
+          m !== null &&
+          (which === "not_arrive_ongoing_activate" ? !["arrive", "ongoing", "activate"].includes(m)
+          : which === "turns" ? m === "end_turn" || m === "start_turn"
+          : m === which);
+        for (const u of pool.filter((x) => fits(momentOfCard(g, x.effect)))) silence(g, u);
+      },
+    }),
+  },
+  {
     code: "arrive_extend",
     moment: "arrive",
     label: "Allunga la partita",
@@ -1419,9 +1492,9 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
   {
     code: "ongoing_allies",
     moment: "ongoing",
-    label: "Rinforza le tue carte",
-    params: [num("amount", "Quanto", 1, 5, 1), choice("scope", "Quali", [{ value: "here", label: "le altre tue carte qui" }, { value: "all", label: "tutte le altre tue carte" }]), choice("cond", "Quando", CONDITIONS)],
-    text: (p) => `${s(p, "scope") === "here" ? "Le altre tue carte qui" : "Tutte le altre tue carte"} hanno +${n(p, "amount")} Presenza${when(p)}.`,
+    label: "Rinforza (o indebolisce) le tue carte",
+    params: [num("amount", "Quanto (anche negativo)", -5, 5, 1), choice("scope", "Quali", [{ value: "here", label: "le altre tue carte qui" }, { value: "all", label: "tutte le altre tue carte" }]), choice("cond", "Quando", CONDITIONS)],
+    text: (p) => `${s(p, "scope") === "here" ? "Le altre tue carte qui" : "Tutte le altre tue carte"} hanno ${signed(n(p, "amount"))} Presenza${when(p)}.`,
     build: (p) => ({
       ongoing: (g, self, add) => {
         if (!holds(g, self, s(p, "cond"))) return;
@@ -1534,6 +1607,38 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "ongoing_tokens",
+    moment: "ongoing",
+    label: "Rinforza le tue pedine",
+    params: [AMOUNT(2, 5), choice("scope", "Quali", [{ value: "all", label: "tutte le tue pedine" }, { value: "here", label: "le tue pedine qui" }])],
+    text: (p) => `${s(p, "scope") === "here" ? "Le tue pedine in questo quartiere" : "Le tue pedine"} hanno +${n(p, "amount")} Presenza.`,
+    build: (p) => ({
+      ongoing: (g, self, add) => {
+        for (const u of allies(g, self, s(p, "scope") === "here").filter((x) => x.code === null)) add(u, n(p, "amount"));
+      },
+    }),
+  },
+  {
+    code: "ongoing_hide",
+    moment: "ongoing",
+    label: "Copre le tue carte",
+    params: [
+      choice("who", "Quali", [{ value: "allies_here", label: "le altre tue carte qui" }, { value: "all_here", label: "le tue carte qui, anche questa" }]),
+      choice("until", "Fino a quando", [{ value: "always", label: "finché è in gioco" }, { value: "next_turn", label: "fino alla fine del turno dopo il suo arrivo" }]),
+    ],
+    text: (p) => {
+      const who = s(p, "who") === "allies_here" ? "Le altre tue carte in questo quartiere" : "Le tue carte in questo quartiere, anche questa,";
+      const until = s(p, "until") === "always" ? "" : " fino alla fine del turno dopo il suo arrivo";
+      return `${who} restano coperte per l'avversario${until}.`;
+    },
+    build: (p) => ({
+      hides: (g, self, unit) => {
+        if (s(p, "until") === "next_turn" && g.s.turn > self.turn + 1) return false;
+        return unit.zone === self.zone && (unit !== self || s(p, "who") === "all_here");
+      },
+    }),
+  },
+  {
     code: "ongoing_discount",
     moment: "ongoing",
     label: "Sconto (o rincaro) sulle carte da giocare",
@@ -1635,9 +1740,9 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
   {
     code: "end_grow",
     moment: "end_turn",
-    label: "Cresce",
-    params: [AMOUNT(1, 5), choice("cond", "Quando", CONDITIONS, "losing")],
-    text: (p) => `A fine turno: +${n(p, "amount")} Presenza${when(p)}.`,
+    label: "Cresce (o cala)",
+    params: [num("amount", "Quanto (anche negativo)", -5, 5, 1), choice("cond", "Quando", CONDITIONS, "losing")],
+    text: (p) => `A fine turno: ${signed(n(p, "amount"))} Presenza${when(p)}.`,
     build: (p) => ({
       endTurn: (g, self) => {
         if (holds(g, self, s(p, "cond"))) changePresence(g, self, n(p, "amount"), self);
@@ -2696,6 +2801,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "in_play", label: "avere almeno N carte in gioco" },
         { value: "hand", label: "avere almeno N carte in mano" },
         { value: "eliminated", label: "avere almeno N tue carte eliminate" },
+        { value: "less_charge", label: "avere meno Carica dell'avversario (N non conta)" },
       ]),
       num("goalCount", "N", 1, 12, 2),
       choice("reward", "Ricompensa", [
@@ -2708,7 +2814,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     text: (p) => {
       const c = n(p, "goalCount");
       const goal =
-        { led: `condurre ${c} quartier${c === 1 ? "e" : "i"}`, in_play: `avere ${c} carte in gioco`, hand: `avere ${c} carte in mano`, eliminated: `avere ${c} tue carte eliminate` }[s(p, "goal")] ?? "";
+        { led: `condurre ${c} quartier${c === 1 ? "e" : "i"}`, in_play: `avere ${c} carte in gioco`, hand: `avere ${c} carte in mano`, eliminated: `avere ${c} tue carte eliminate`, less_charge: "avere meno Carica dell'avversario" }[s(p, "goal")] ?? "";
       const a = n(p, "amount");
       const reward =
         { charge: `da ora hai +${a} Carica in ogni turno`, draw: `pesca ${a === 1 ? "una carta" : `${a} carte`}`, presence: `+${a} Presenza a tutte le tue carte in gioco` }[s(p, "reward")] ?? "";
@@ -2722,6 +2828,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
           if (goal === "led") return zonesLed(g, side) >= c;
           if (goal === "in_play") return unitsOf(g, side).length >= c;
           if (goal === "hand") return g.s.sides[side].hand.length >= c;
+          if (goal === "less_charge") return g.s.sides[side].charge < g.s.sides[otherSide(side)].charge;
           return g.s.sides[side].eliminated.length >= c;
         },
         reward: (g, side) => {

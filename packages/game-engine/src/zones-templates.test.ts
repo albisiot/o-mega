@@ -3,6 +3,7 @@ import { mulberry32 } from "./rng.ts";
 import type { AbilityFamilies, Side, Threat } from "./types.ts";
 import {
   addToHand,
+  addToken,
   canActivateZoneUnit,
   changePresence,
   computeBoard,
@@ -11,6 +12,7 @@ import {
   discardFromHand,
   drawCard,
   eliminate,
+  isHiddenFrom,
   makeUnit,
   moveUnit,
   resolveZoneTurn,
@@ -207,6 +209,7 @@ describe("the EDITOR's effect templates", () => {
       "end_unspent", "react_gained", "react_drawn", "arrive_boost_changed", "hand_play_limit", "drawn_effect", "game_end_effect",
       "arrive_presence",
       "ongoing_play_rule", "arrive_next_card", "arrive_side_change", "arrive_by_presence", "react_returned", "activate_by_turns",
+      "ongoing_tokens", "ongoing_hide", "arrive_tokens_per", "arrive_silence_moment", "ongoing_allies", "end_grow", "objective",
     ];
 
     it("plays whole matches with every choice of their values, bots on both sides", () => {
@@ -892,6 +895,84 @@ describe("the EDITOR's effect templates", () => {
       g.s.turn = 3;
       g.fx.AGENT.activate!(g, agent);
       expect(foes.map((u) => u.bonus).sort()).toEqual([-2, -2, 0]);
+    });
+  });
+
+  describe("tokens, weakening your own cards, covered cards, silencing by moment and random costs", () => {
+    it("strengthens tokens and adds tokens for each token in play", () => {
+      const g = game({
+        GERT: spec("ongoing_tokens", { amount: 2, scope: "all" }),
+        LILITH: spec("arrive_tokens_per", { whose: "all", where: "each", presence: 2 }),
+      });
+      startZoneTurn(g);
+      place(g, "a", 1, card("GERT", 3, 3));
+      const mine = addToken(g, "a", 2, "Pedina", 1)!;
+      addToken(g, "b", 2, "Pedina", 1);
+      expect(computeBoard(g).presence.get(mine.uid)).toBe(3);
+      g.fx.LILITH.arrive!(g, place(g, "a", 0, card("LILITH", 6, 3)));
+      expect(g.s.units.filter((u) => u.side === "a" && u.code === null).length).toBe(1 + 2 * 3);
+    });
+
+    it("may weaken your own cards, and checks for a card of another family", () => {
+      const g = game({
+        PRINCESS: spec("ongoing_allies", { amount: -3, scope: "here", cond: "always" }),
+        TRITON: spec("end_grow", { amount: -2, cond: "mixed_family" }),
+      });
+      startZoneTurn(g);
+      place(g, "a", 2, card("PRINCESS", 4, 12));
+      const ally = place(g, "a", 2, card("X", 1, 5));
+      expect(computeBoard(g).presence.get(ally.uid)).toBe(2);
+      const triton = place(g, "a", 1, card("TRITON", 3, 8));
+      place(g, "a", 1, card("SAME", 1, 1));
+      g.fx.TRITON.endTurn!(g, triton);
+      expect(triton.bonus).toBe(0);
+      place(g, "a", 1, { ...card("MIND", 1, 1), stats: { INT: 9, VOL: 9 } });
+      g.fx.TRITON.endTurn!(g, triton);
+      expect(triton.bonus).toBe(-2);
+    });
+
+    it("covers its cards for the opponent, for a while", () => {
+      const g = game({ SHROUD: spec("ongoing_hide", { who: "all_here", until: "next_turn" }) });
+      startZoneTurn(g);
+      const shroud = place(g, "a", 1, card("SHROUD", 2, 3));
+      const here = place(g, "a", 1, card("X", 1, 1));
+      const far = place(g, "a", 0, card("Y", 1, 1));
+      expect([isHiddenFrom(g, shroud, "b"), isHiddenFrom(g, here, "b"), isHiddenFrom(g, far, "b"), isHiddenFrom(g, here, "a")]).toEqual([true, true, false, false]);
+      g.s.turn = 3;
+      expect(isHiddenFrom(g, here, "b")).toBe(false);
+    });
+
+    it("silences the cards of some moments only", () => {
+      const g = game({
+        LORELEI: spec("arrive_silence_moment", { who: "all_here", which: "not_arrive_ongoing_activate" }),
+        REACT: spec("react_moved", {}),
+        ON: spec("ongoing_self", { amount: 1, cond: "always" }),
+        END: spec("end_grow", { amount: 1, cond: "always" }),
+      });
+      startZoneTurn(g);
+      const react = place(g, "b", 1, card("REACT", 1, 1));
+      const on = place(g, "b", 1, card("ON", 1, 1));
+      const end = place(g, "a", 1, card("END", 1, 1));
+      g.fx.LORELEI.arrive!(g, place(g, "a", 1, card("LORELEI", 3, 4)));
+      expect([react.silenced, on.silenced, end.silenced]).toEqual([true, false, true]);
+    });
+
+    it("gives random costs to a hand, and rewards having less Carica", () => {
+      const g = game({
+        SPECTRUM: spec("arrive_hand_cost", { whose: "you", which: "all", mode: "random", amount: 1 }),
+        BEDLAM: spec("objective", { goal: "less_charge", goalCount: 1, reward: "charge", amount: 2 }),
+      });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      g.fx.SPECTRUM.arrive!(g, place(g, "a", 0, card("SPECTRUM", 1, 4)));
+      for (const h of a.hand) expect(h.card.cost + h.costDelta).toBeGreaterThanOrEqual(1);
+      for (const h of a.hand) expect(h.card.cost + h.costDelta).toBeLessThanOrEqual(6);
+      const objective = g.fx.BEDLAM.objective!;
+      a.charge = 1;
+      g.s.sides.b.charge = 1;
+      expect(objective.done(g, "a", card("BEDLAM", 1, 2), null)).toBe(false);
+      g.s.sides.b.charge = 3;
+      expect(objective.done(g, "a", card("BEDLAM", 1, 2), null)).toBe(true);
     });
   });
 
