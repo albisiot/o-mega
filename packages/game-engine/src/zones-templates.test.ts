@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mulberry32 } from "./rng.ts";
 import type { AbilityFamilies, Side, Threat } from "./types.ts";
-import { computeBoard, createZoneGame, eliminate, makeUnit, resolveZoneTurn, startZoneTurn, type ZoneCard, type ZoneGame, type ZoneRules } from "./zones.ts";
+import { computeBoard, createZoneGame, discardFromDeck, discardFromHand, eliminate, makeUnit, moveUnit, resolveZoneTurn, startZoneTurn, type ZoneCard, type ZoneGame, type ZoneRules } from "./zones.ts";
 import { chooseZoneBotActivations, chooseZoneBotPlays } from "./zones-ai.ts";
 import { ZONE_EFFECTS } from "./zones-effects.ts";
 import { isZoneMatchOver, playZoneTurn, replayZoneMatch, startZoneMatch, zoneView, type ZoneDeckCard, type ZoneMatchSetup, type ZoneTurnInput } from "./zones-match.ts";
@@ -172,6 +172,200 @@ describe("the EDITOR's effect templates", () => {
     resolveZoneTurn(m.g, { a: [{ hid: cheap.hid, zone: 0 }], b: [] });
     const u = m.g.s.units.find((x) => x.side === "a")!;
     expect(computeBoard(m.g).presence.get(u.uid)).toBe(cheap.card.presence + 5 + 1);
+  });
+
+  describe("the templates for discards, eliminations, decks, plays, moves and copies", () => {
+    const NEW = [
+      "arrive_discard_pick", "arrive_eliminate_group", "arrive_to_deck", "arrive_deck_burn", "arrive_recycle", "arrive_copy_to_hand",
+      "arrive_return_ally", "arrive_hand_cycle", "ongoing_protect", "end_eliminate", "react_played", "react_zone_move",
+      "game_start_to_deck", "discard_back_to_deck",
+    ];
+
+    it("plays whole matches with every choice of their values, bots on both sides", () => {
+      for (const code of NEW) {
+        const t = ZONE_EFFECT_TEMPLATES.find((x) => x.code === code)!;
+        const base = defaultZoneParams(t);
+        const variants = [base];
+        for (const def of t.params) if (def.kind === "choice") for (const o of def.options) variants.push({ ...base, [def.key]: o.value });
+        for (const params of variants) {
+          const a = deck("A");
+          const b = deck("B");
+          const g = createZoneGame({
+            rules: RULES, threats: THREATS, decks: { a, b }, families: FAMILIES, rng: mulberry32(3), pool: [card("POOL1", 2, 3)],
+            effects: zoneEffectsWithSpecs({}, Object.fromEntries([...a, ...b].map((c) => [c.code, { template: code, params }]))),
+          });
+          let guard = 0;
+          while (g.s.turn < g.s.rules.turns && guard++ < 12) {
+            startZoneTurn(g);
+            resolveZoneTurn(
+              g,
+              { a: chooseZoneBotPlays(g, "a", mulberry32(guard)), b: chooseZoneBotPlays(g, "b", mulberry32(guard + 50)) },
+              { a: chooseZoneBotActivations(g, "a"), b: chooseZoneBotActivations(g, "b") },
+            );
+          }
+          expect(g.s.turn, `${code} ${JSON.stringify(params)}`).toBe(g.s.rules.turns);
+        }
+      }
+    }, 60_000);
+
+    it("discards the card it names, from the hand it names", () => {
+      const g = game({ PICK: spec("arrive_discard_pick", { who: "foe", which: "priciest", maxCost: 9, cond: "always" }) });
+      startZoneTurn(g);
+      const hand = g.s.sides.b.hand;
+      const top = Math.max(...hand.map((h) => h.card.cost));
+      const self = place(g, "a", 0, card("PICK", 1, 1));
+      g.fx.PICK.arrive!(g, self);
+      expect(g.s.sides.b.discarded).toHaveLength(1);
+      expect(g.s.sides.b.discarded[0].cost).toBe(top);
+      // A condition that does not hold: nothing.
+      const g2 = game({ PICK: spec("arrive_discard_pick", { who: "you", cond: "foe_played_here" }) });
+      startZoneTurn(g2);
+      const self2 = place(g2, "a", 0, card("PICK", 1, 1));
+      g2.fx.PICK.arrive!(g2, self2);
+      expect(g2.s.sides.a.discarded).toHaveLength(0);
+    });
+
+    it("eliminates a group and grows for each; at the end of the turn, the one foe alone", () => {
+      const g = game({ GROUP: spec("arrive_eliminate_group", { who: "allies_here", max: 0, gain: 2 }) });
+      startZoneTurn(g);
+      place(g, "a", 0, card("X1", 1, 2));
+      place(g, "a", 0, card("X2", 1, 2));
+      const foe = place(g, "b", 0, card("Y", 1, 2));
+      const self = place(g, "a", 0, card("GROUP", 1, 1));
+      g.fx.GROUP.arrive!(g, self);
+      expect(g.s.units.map((u) => u.code).sort()).toEqual(["GROUP", "Y"]);
+      expect(self.bonus).toBe(4);
+
+      const g2 = game({ RIOT: spec("end_eliminate", { target: "foe_weakest_here", max: 0, cond: "foe_alone" }) });
+      startZoneTurn(g2);
+      const riot = place(g2, "a", 0, card("RIOT", 1, 1));
+      const one = place(g2, "b", 0, card("Y", 1, 9));
+      g2.fx.RIOT.endTurn!(g2, riot);
+      expect(g2.s.units).not.toContain(one);
+      expect(foe).toBeDefined();
+    });
+
+    it("protects all your cards, or a card from every effect", () => {
+      const g = game({ WALL: spec("ongoing_protect", { from: "eliminate", who: "allies_all", by: "foe" }), SELF: spec("ongoing_protect", { from: "all", who: "self", by: "any" }) });
+      startZoneTurn(g);
+      place(g, "a", 0, card("WALL", 1, 1));
+      const far = place(g, "a", 2, card("X", 1, 1));
+      expect(eliminate(g, far, "b")).toBe(false);
+      const me = place(g, "b", 1, card("SELF", 1, 1));
+      expect(eliminate(g, me, "b")).toBe(false);
+      expect(eliminate(g, far, "a")).toBe(true);
+    });
+
+    it("puts cards into a deck, burns the top of yours, brings back the discarded", () => {
+      const g = game({
+        DUD: spec("arrive_to_deck", { whose: "foe", what: "dud", count: 2, where: "top" }),
+        BURN: spec("arrive_deck_burn", { action: "discard", count: 1, gain: "cost" }),
+        BACK: spec("arrive_recycle", { what: "discarded", whose: "you" }),
+      });
+      startZoneTurn(g);
+      const before = g.s.sides.b.deck.length;
+      g.fx.DUD.arrive!(g, place(g, "a", 0, card("DUD", 1, 1)));
+      expect(g.s.sides.b.deck.length).toBe(before + 2);
+      expect(g.s.sides.b.deck[0].presence).toBe(0);
+      const topCost = g.s.sides.a.deck[0].cost;
+      const burn = place(g, "a", 1, card("BURN", 1, 1));
+      g.fx.BURN.arrive!(g, burn);
+      expect(burn.bonus).toBe(topCost);
+      expect(g.s.sides.a.discarded).toHaveLength(1);
+      const deck = g.s.sides.a.deck.length;
+      g.fx.BACK.arrive!(g, place(g, "a", 2, card("BACK", 1, 1)));
+      expect(g.s.sides.a.discarded).toHaveLength(0);
+      expect(g.s.sides.a.deck.length).toBe(deck + 1);
+    });
+
+    it("starts the match with cards in a deck, and goes back into the deck when discarded", () => {
+      const a = deck("A");
+      const g = createZoneGame({
+        rules: RULES, threats: THREATS, decks: { a, b: deck("B") }, families: FAMILIES, rng: mulberry32(4), pool: [card("POOL1", 2, 3)],
+        effects: zoneEffectsWithSpecs({}, { A0: spec("game_start_to_deck", { whose: "foe", what: "copy", count: 2, where: "random" }), A1: spec("discard_back_to_deck", { where: "top" }) }),
+      });
+      expect(g.s.sides.b.deck.length + g.s.sides.b.hand.length).toBe(12 + 2);
+      expect([...g.s.sides.b.deck, ...g.s.sides.b.hand.map((h) => h.card)].filter((c) => c.code === "A0")).toHaveLength(2);
+      const where = g.s.sides.a.hand.find((h) => h.card.code === "A1");
+      const a1 = where?.card ?? g.s.sides.a.deck.find((c) => c.code === "A1")!;
+      if (where) discardFromHand(g, "a", where.hid, "a");
+      else {
+        g.s.sides.a.deck = [a1, ...g.s.sides.a.deck.filter((c) => c !== a1)];
+        discardFromDeck(g, "a", 1, "a");
+      }
+      expect(g.s.sides.a.deck[0]).toBe(a1);
+      expect(g.s.sides.a.discarded).not.toContain(a1);
+    });
+
+    it("reacts to the card played: grows it, moves it, once a turn", () => {
+      const g = game({ NOVA: spec("react_played", { who: "you", where: "all", filter: "any", what: "played_grow", amount: 1, limit: "turn" }) });
+      startZoneTurn(g);
+      const nova = place(g, "a", 0, card("NOVA", 1, 1));
+      const first = place(g, "a", 1, card("X1", 1, 1));
+      g.fx.NOVA.react!(g, nova, { type: "arrived", unit: first });
+      const second = place(g, "a", 1, card("X2", 1, 1));
+      g.fx.NOVA.react!(g, nova, { type: "arrived", unit: second });
+      expect(first.bonus).toBe(1);
+      expect(second.bonus).toBe(0);
+      const foe = place(g, "b", 0, card("Y", 1, 1));
+      g.fx.NOVA.react!(g, nova, { type: "arrived", unit: foe });
+      expect(foe.bonus).toBe(0);
+
+      const g2 = game({ PUNK: spec("react_played", { who: "foe", where: "here", filter: "any", what: "move_played", amount: 1, limit: "every" }) });
+      startZoneTurn(g2);
+      const punk = place(g2, "a", 0, card("PUNK", 1, 1));
+      const played = place(g2, "b", 0, card("Y", 1, 1));
+      g2.fx.PUNK.react!(g2, punk, { type: "arrived", unit: played });
+      expect(played.zone).not.toBe(0);
+    });
+
+    it("reacts to moves from here and to here, and moves again only once a turn", () => {
+      const g = game({ BLINK: spec("react_zone_move", { who: "foe_leaves", what: "self_grow", amount: 2 }), AGONY: spec("react_zone_move", { who: "foe_enters", what: "mover_eliminate", amount: 1 }) });
+      startZoneTurn(g);
+      const blink = place(g, "a", 0, card("BLINK", 1, 1));
+      place(g, "a", 1, card("AGONY", 1, 1));
+      const foe = place(g, "b", 0, card("Y", 1, 1));
+      moveUnit(g, foe, 1, "b");
+      expect(blink.bonus).toBe(2);
+      expect(g.s.units).not.toContain(foe);
+
+      const g2 = game({ SPIN: spec("react_zone_move", { who: "ally_moves", what: "move_again", amount: 1 }) });
+      startZoneTurn(g2);
+      place(g2, "a", 0, card("SPIN", 1, 1));
+      place(g2, "a", 2, card("SPIN", 1, 1));
+      const ally = place(g2, "a", 1, card("X", 1, 1));
+      moveUnit(g2, ally, 0, "a");
+      // Each SPIN moves it once more this turn, no more: it ends somewhere, the log stays short.
+      expect(g2.s.log.filter((l) => l.text.startsWith("X spostata")).length).toBeLessThanOrEqual(3);
+    });
+
+    it("adds copies to the hand, sends your cards back cheaper, cycles the hand", () => {
+      const g = game({
+        COPY: spec("arrive_copy_to_hand", { what: "last_played", costDelta: -1 }),
+        SHRIEK: spec("arrive_return_ally", { target: "ally_weakest_here", discount: 2 }),
+        CYCLE: spec("arrive_hand_cycle", { count: "all", draw: 2 }),
+      });
+      startZoneTurn(g);
+      const before = place(g, "a", 0, card("X", 3, 4));
+      const copy = place(g, "a", 1, card("COPY", 1, 1));
+      const hand = g.s.sides.a.hand.length;
+      g.fx.COPY.arrive!(g, copy);
+      expect(g.s.sides.a.hand).toHaveLength(hand + 1);
+      expect(g.s.sides.a.hand.at(-1)!.card.code).toBe("X");
+      expect(g.s.sides.a.hand.at(-1)!.costDelta).toBe(-1);
+      expect(g.s.units).toContain(before);
+
+      const shriek = place(g, "a", 0, card("SHRIEK", 1, 1));
+      g.fx.SHRIEK.arrive!(g, shriek);
+      expect(g.s.units).not.toContain(before);
+      expect(g.s.sides.a.hand.at(-1)!.costDelta).toBe(-2);
+
+      const deck = g.s.sides.a.deck.length;
+      const now = g.s.sides.a.hand.length;
+      g.fx.CYCLE.arrive!(g, place(g, "a", 2, card("CYCLE", 1, 1)));
+      expect(g.s.sides.a.hand).toHaveLength(2);
+      expect(g.s.sides.a.deck.length).toBe(deck + now - 2);
+    });
   });
 
   describe("more than one effect on a card", () => {
