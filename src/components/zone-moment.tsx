@@ -23,6 +23,8 @@ export const ZONE_MOMENTS: Record<string, MomentStyle> = {
   game_start: { label: "Inizio partita", tag: "bg-[#a7adb5]", text: "text-[#c4c9cf]" },
   discard: { label: "Allo scarto", tag: "bg-[#a7adb5]", text: "text-[#c4c9cf]", lead: /^Quando viene scartata:\s*/ },
   hand: { label: "In mano", tag: "bg-[#e8a87c]", text: "text-[#f0c09a]" },
+  drawn: { label: "Alla pesca", tag: "bg-[#6fb7ff]", text: "text-[#8fc7ff]", lead: /^Quando la peschi:\s*/ },
+  game_end: { label: "Fine partita", tag: "bg-[#ff6b6b]", text: "text-[#ff8f8f]", lead: /^A fine partita:?\s*/ },
 };
 
 /** The names a text may quote, with the moment they stand for. */

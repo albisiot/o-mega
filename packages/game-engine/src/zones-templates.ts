@@ -45,7 +45,9 @@ import {
   transform,
   unitsIn,
   unitsOf,
+  unspentCharge,
   zonesLed,
+  zoneTotal,
   type ZoneCard,
   type ZoneEffect,
   type ZoneEffects,
@@ -75,7 +77,8 @@ export const ZONE_MAX_CARD_EFFECTS = 3;
 export const ZONE_OWN_EFFECT = "own";
 
 export type ZoneTemplateMoment =
-  | "none" | "arrive" | "ongoing" | "end_turn" | "start_turn" | "react" | "activate" | "game_start" | "discard" | "objective" | "hand";
+  | "none" | "arrive" | "ongoing" | "end_turn" | "start_turn" | "react" | "activate" | "game_start" | "discard" | "objective" | "hand"
+  | "drawn" | "game_end";
 
 export const ZONE_TEMPLATE_MOMENTS: { value: ZoneTemplateMoment; label: string }[] = [
   { value: "arrive", label: "All'arrivo" },
@@ -86,8 +89,10 @@ export const ZONE_TEMPLATE_MOMENTS: { value: ZoneTemplateMoment; label: string }
   { value: "activate", label: "Attiva (all'attivazione)" },
   { value: "game_start", label: "Inizio partita" },
   { value: "discard", label: "Allo scarto" },
+  { value: "drawn", label: "Alla pesca" },
+  { value: "game_end", label: "Fine partita" },
   { value: "objective", label: "Obiettivo" },
-  { value: "hand", label: "In mano (il suo Costo)" },
+  { value: "hand", label: "In mano (Costo e dove si gioca)" },
   { value: "none", label: "Nessun effetto" },
 ];
 
@@ -157,6 +162,9 @@ const CONDITIONS: Option[] = [
   { value: "foe_played_here", label: "se l'avversario ha giocato qui in questo turno" },
   { value: "foe_not_played_here", label: "se l'avversario non ha giocato qui in questo turno" },
   { value: "center", label: "se è nel quartiere centrale" },
+  { value: "unspent", label: "se ti è avanzata Carica" },
+  { value: "foe_unspent", label: "se all'avversario è avanzata Carica" },
+  { value: "drawn_this_turn", label: "se l'hai pescata in questo turno" },
   { value: "late", label: "dal turno 4 in poi" },
   ...Object.entries(ZONE_ABILITY_NAMES).map(([code, name]) => ({ value: `threat_${code}`, label: `se la Minaccia di questo quartiere chiede ${name}` })),
 ];
@@ -179,6 +187,9 @@ function holds(g: ZoneGame, self: ZoneUnit, cond: string): boolean {
   if (cond === "foe_played_here") return played;
   if (cond === "foe_not_played_here") return !played;
   if (cond === "center") return self.zone === Math.floor(g.s.districts.length / 2);
+  if (cond === "unspent") return unspentCharge(g, self.side) > 0;
+  if (cond === "foe_unspent") return unspentCharge(g, otherSide(self.side)) > 0;
+  if (cond === "drawn_this_turn") return self.memo.drawnTurn === g.s.turn;
   if (cond === "late") return g.s.turn >= 4;
   if (cond.startsWith("threat_")) return threatRequires(g, self.zone, cond.slice(7));
   return false;
@@ -284,6 +295,19 @@ function withinLimit(g: ZoneGame, self: ZoneUnit, key: string, limit: string): b
   }
   return true;
 }
+/**
+ * Runs `self`'s reaction to a gain of Presenza with `self` marked: the gains it causes start no
+ * further reactions to gains, so two such cards never feed each other for ever.
+ */
+function inGainChain(self: ZoneUnit, run: () => void): void {
+  self.memo.gain_chain = 1;
+  try {
+    run();
+  } finally {
+    delete self.memo.gain_chain;
+  }
+}
+
 const LIMITS: Option[] = [
   { value: "every", label: "ogni volta" },
   { value: "turn", label: "una volta per turno" },
@@ -435,10 +459,11 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "arrive_presence",
     moment: "arrive",
     label: "Dà Presenza",
-    params: [choice("target", "A chi", ALLY_TARGETS), AMOUNT()],
-    text: (p) => presenceText(n(p, "amount"), s(p, "target"), ALLY_TARGETS),
+    params: [choice("target", "A chi", ALLY_TARGETS), AMOUNT(), choice("cond", "Quando", CONDITIONS)],
+    text: (p) => `${presenceText(n(p, "amount"), s(p, "target"), ALLY_TARGETS).slice(0, -1)}${when(p)}.`,
     build: (p) => ({
       arrive: (g, self) => {
+        if (!holds(g, self, s(p, "cond"))) return;
         for (const u of targets(g, self, s(p, "target"), (copy, t) => void changePresence(copy, t, n(p, "amount"), t))) changePresence(g, u, n(p, "amount"), self);
       },
     }),
@@ -1178,6 +1203,25 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "arrive_boost_changed",
+    moment: "arrive",
+    label: "Rinforza le carte già cambiate",
+    params: [
+      choice("which", "Quali", [
+        { value: "gained", label: "le altre tue carte che hanno guadagnato Presenza" },
+        { value: "lost", label: "le altre tue carte che hanno perso Presenza" },
+      ]),
+      AMOUNT(2, 5),
+    ],
+    text: (p) => `+${n(p, "amount")} Presenza alle altre tue carte in gioco che hanno ${s(p, "which") === "gained" ? "guadagnato" : "perso"} Presenza in modo permanente.`,
+    build: (p) => ({
+      arrive: (g, self) => {
+        const gained = s(p, "which") === "gained";
+        for (const u of allies(g, self, false).filter((x) => (gained ? x.bonus > 0 : x.bonus < 0))) changePresence(g, u, n(p, "amount"), self);
+      },
+    }),
+  },
+  {
     code: "arrive_extend",
     moment: "arrive",
     label: "Allunga la partita",
@@ -1450,6 +1494,57 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "end_unspent",
+    moment: "end_turn",
+    label: "Usa la Carica avanzata",
+    params: [
+      choice("whose", "Di chi", [{ value: "you", label: "la tua" }, { value: "foe", label: "dell'avversario" }]),
+      choice("mode", "Cosa fa", [
+        { value: "grow", label: "+N Presenza a questa carta per ogni Carica avanzata" },
+        { value: "weaken_here", label: "per ogni Carica avanzata, −N a una carta avversaria a caso qui" },
+        { value: "carry", label: "il prossimo turno +N Carica per ogni Carica avanzata" },
+        { value: "double", label: "raddoppia la sua Presenza se ne è avanzata" },
+        { value: "transform", label: "diventa un personaggio a caso di Costo pari alla Carica avanzata" },
+      ]),
+      num("amount", "N", 1, 3, 1),
+    ],
+    text: (p) => {
+      const a = n(p, "amount");
+      const foe = s(p, "whose") === "foe";
+      const left = foe ? "avanzata all'avversario" : "che ti è avanzata";
+      const any = foe ? "all'avversario è avanzata Carica" : "ti è avanzata Carica";
+      const what =
+        {
+          grow: `+${a} Presenza per ogni Carica ${left}`,
+          weaken_here: `per ogni Carica ${left}, −${a} Presenza a una carta avversaria a caso in questo quartiere`,
+          carry: `il prossimo turno hai +${a} Carica per ogni Carica ${left}`,
+          double: `raddoppia la sua Presenza se ${any}`,
+          transform: `se ${any}, diventa un personaggio a caso con Costo pari alla Carica ${foe ? "avanzata all'avversario" : "avanzata"}`,
+        }[s(p, "mode")] ?? "";
+      return `A fine turno: ${what}.`;
+    },
+    build: (p) => ({
+      endTurn: (g, self) => {
+        const left = unspentCharge(g, s(p, "whose") === "foe" ? otherSide(self.side) : self.side);
+        if (left <= 0) return;
+        const a = n(p, "amount");
+        const mode = s(p, "mode");
+        if (mode === "grow") changePresence(g, self, a * left, self);
+        else if (mode === "carry") addMark(g, { kind: "charge", side: self.side, turn: g.s.turn + 1, delta: a * left });
+        else if (mode === "double") changePresence(g, self, Math.max(0, presenceOf(g, self)), self);
+        else if (mode === "transform") {
+          const card = randomPoolCard(g, (c) => c.cost === left);
+          if (card) transform(g, self, card, false);
+        } else {
+          for (let i = 0; i < left; i++) {
+            const foe = atRandom(g, unitsIn(g, self.zone, otherSide(self.side)));
+            if (foe) changePresence(g, foe, -a, self);
+          }
+        }
+      },
+    }),
+  },
+  {
     code: "end_weaken",
     moment: "end_turn",
     label: "Toglie Presenza",
@@ -1685,6 +1780,88 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
           const zone = atRandom(g, g.s.districts.map((_, z) => z).filter((z) => freeSlots(g, z, self.side) > 0));
           if (card && zone !== null) putIntoPlay(g, self.side, zone, copyOf(card));
         }
+      },
+    }),
+  },
+  {
+    code: "react_gained",
+    moment: "react",
+    label: "Quando una carta guadagna Presenza",
+    params: [
+      choice("who", "Chi guadagna", [
+        { value: "self", label: "questa carta" },
+        { value: "ally", label: "un'altra tua carta" },
+        { value: "ally_here", label: "un'altra tua carta in questo quartiere" },
+        { value: "foe", label: "una carta avversaria" },
+      ]),
+      choice("mode", "Cosa succede", [
+        { value: "grow", label: "questa carta prende +N Presenza" },
+        { value: "same", label: "questa carta prende altrettanta Presenza" },
+        { value: "give", label: "un'altra tua carta a caso prende +N Presenza" },
+      ]),
+      AMOUNT(1, 5),
+    ],
+    text: (p) => {
+      const who = { self: "guadagna", ally: "un'altra tua carta guadagna", ally_here: "un'altra tua carta in questo quartiere guadagna", foe: "una carta avversaria guadagna" }[s(p, "who")] ?? "";
+      const a = n(p, "amount");
+      const what = { grow: `+${a} Presenza`, same: s(p, "who") === "self" ? "ne guadagna altrettanta in più" : "questa carta ne guadagna altrettanta", give: `+${a} Presenza a un'altra tua carta a caso` }[s(p, "mode")] ?? "";
+      return `Quando ${who} Presenza (in modo permanente): ${what}.`;
+    },
+    build: (p) => ({
+      react: (g, self, ev) => {
+        if (ev.type !== "gained" || ev.source?.memo.gain_chain) return;
+        const who = s(p, "who");
+        const u = ev.unit;
+        const fits =
+          who === "self" ? u === self
+          : who === "foe" ? u.side !== self.side
+          : u !== self && u.side === self.side && (who === "ally" || u.zone === self.zone);
+        if (!fits) return;
+        inGainChain(self, () => {
+          const mode = s(p, "mode");
+          if (mode === "same") changePresence(g, self, ev.amount, self);
+          else if (mode === "grow") changePresence(g, self, n(p, "amount"), self);
+          else {
+            const other = atRandom(g, allies(g, self, false).filter((x) => x !== u));
+            if (other) changePresence(g, other, n(p, "amount"), self);
+          }
+        });
+      },
+    }),
+  },
+  {
+    code: "react_drawn",
+    moment: "react",
+    label: "Quando qualcuno pesca",
+    params: [
+      choice("who", "Chi pesca", [{ value: "foe", label: "l'avversario" }, { value: "you", label: "tu" }, { value: "any", label: "chiunque" }]),
+      choice("which", "Quali pescate", [
+        { value: "all", label: "tutte" },
+        { value: "extra", label: "solo quelle fuori dalla pescata di inizio turno" },
+      ]),
+      choice("mode", "Cosa succede", [
+        { value: "grow", label: "questa carta prende +N Presenza" },
+        { value: "give", label: "un'altra tua carta a caso prende +N Presenza" },
+      ]),
+      AMOUNT(1, 5),
+      choice("limit", "Quante volte", LIMITS),
+    ],
+    text: (p) => {
+      const who = { foe: "l'avversario pesca", you: "peschi", any: "qualcuno pesca" }[s(p, "who")] ?? "";
+      const extra = s(p, "which") === "extra" ? " fuori dalla pescata di inizio turno" : "";
+      const a = n(p, "amount");
+      const what = s(p, "mode") === "grow" ? `+${a} Presenza` : `+${a} Presenza a un'altra tua carta a caso`;
+      return `Quando ${who} una carta${extra}: ${what}${limitText(s(p, "limit"))}.`;
+    },
+    build: (p) => ({
+      react: (g, self, ev) => {
+        if (ev.type !== "drawn") return;
+        const who = s(p, "who");
+        if ((who === "you" && ev.side !== self.side) || (who === "foe" && ev.side === self.side)) return;
+        if (s(p, "which") === "extra" && ev.start) return;
+        if (!withinLimit(g, self, `drawn_${self.uid}`, s(p, "limit"))) return;
+        const target = s(p, "mode") === "grow" ? self : atRandom(g, allies(g, self, false));
+        if (target) changePresence(g, target, n(p, "amount"), self);
       },
     }),
   },
@@ -2133,6 +2310,153 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "hand_play_limit",
+    moment: "hand",
+    label: "Si gioca solo in certi quartieri o turni",
+    params: [
+      choice("rule", "Dove o quando", [
+        { value: "left", label: "solo nel quartiere a sinistra" },
+        { value: "center", label: "solo nel quartiere centrale" },
+        { value: "right", label: "solo nel quartiere a destra" },
+        { value: "by_turn", label: "al più tardi al turno N" },
+        { value: "from_turn", label: "solo dal turno N in poi" },
+        { value: "tied", label: "solo in un quartiere in parità" },
+        { value: "losing", label: "solo in un quartiere dove stai perdendo" },
+        { value: "winning", label: "solo in un quartiere dove stai vincendo" },
+      ]),
+      num("turn", "N (il turno)", 1, 8, 4),
+    ],
+    text: (p) => {
+      const t = n(p, "turn");
+      const rule =
+        {
+          left: "solo nel quartiere a sinistra",
+          center: "solo nel quartiere centrale",
+          right: "solo nel quartiere a destra",
+          by_turn: `al più tardi al turno ${t}`,
+          from_turn: `solo dal turno ${t} in poi`,
+          tied: "solo in un quartiere dove i due totali sono in parità",
+          losing: "solo in un quartiere dove stai perdendo",
+          winning: "solo in un quartiere dove stai vincendo",
+        }[s(p, "rule")] ?? "";
+      return `Si gioca ${rule}.`;
+    },
+    build: (p) => ({
+      playSelf: (g, side, zone) => {
+        const last = g.s.districts.length - 1;
+        const mine = () => zoneTotal(g, zone, side);
+        const theirs = () => zoneTotal(g, zone, otherSide(side));
+        switch (s(p, "rule")) {
+          case "left": return zone === 0;
+          case "center": return zone === Math.floor(g.s.districts.length / 2);
+          case "right": return zone === last;
+          case "by_turn": return g.s.turn <= n(p, "turn");
+          case "from_turn": return g.s.turn >= n(p, "turn");
+          case "tied": return mine() === theirs();
+          case "losing": return mine() < theirs();
+          default: return mine() > theirs();
+        }
+      },
+    }),
+  },
+  {
+    code: "drawn_effect",
+    moment: "drawn",
+    label: "Agisce quando la peschi",
+    params: [
+      choice("mode", "Cosa fa", [
+        { value: "grow", label: "prende +N Presenza (la porta in gioco)" },
+        { value: "cheaper", label: "costa N in meno" },
+        { value: "draw", label: "peschi altre N carte" },
+        { value: "foe_discard", label: "l'avversario scarta N carte a caso" },
+        { value: "discard_random", label: "si scarta insieme a una carta a caso della tua mano" },
+        { value: "reshuffle", label: "la prima volta torna nel mazzo e peschi un'altra carta" },
+      ]),
+      num("amount", "N", 1, 3, 1),
+    ],
+    text: (p) => {
+      const a = n(p, "amount");
+      const what =
+        {
+          grow: `+${a} Presenza`,
+          cheaper: `costa ${a} in meno`,
+          draw: a === 1 ? "peschi un'altra carta" : `peschi altre ${a} carte`,
+          foe_discard: `l'avversario scarta ${a === 1 ? "una carta" : `${a} carte`} a caso`,
+          discard_random: "si scarta insieme a una carta a caso della tua mano",
+          reshuffle: "la prima volta, torna nel tuo mazzo in un punto a caso e peschi un'altra carta",
+        }[s(p, "mode")] ?? "";
+      return `Quando la peschi: ${what}.`;
+    },
+    build: (p) => ({
+      drawn: (g, side, entry) => {
+        const st = g.s.sides[side];
+        const a = n(p, "amount");
+        const mode = s(p, "mode");
+        if (mode === "grow") entry.bonus += a;
+        else if (mode === "cheaper") entry.costDelta -= a;
+        else if (mode === "draw") for (let i = 0; i < a; i++) drawCard(g, side);
+        else if (mode === "foe_discard") {
+          const foe = otherSide(side);
+          for (let i = 0; i < a; i++) {
+            const h = atRandom(g, g.s.sides[foe].hand);
+            if (h) discardFromHand(g, foe, h.hid, side);
+          }
+        } else if (mode === "discard_random") {
+          if (!discardFromHand(g, side, entry.hid, side)) return;
+          const other = atRandom(g, st.hand);
+          if (other) discardFromHand(g, side, other.hid, side);
+        } else {
+          const key = `drawn_${entry.card.code}`;
+          st.once ??= [];
+          if (st.once.includes(key) || !st.hand.includes(entry)) return;
+          st.once.push(key);
+          st.hand = st.hand.filter((h) => h !== entry);
+          addToDeck(g, side, entry.card, "random");
+          drawCard(g, side);
+        }
+      },
+    }),
+  },
+  {
+    code: "game_end_effect",
+    moment: "game_end",
+    label: "Agisce a fine partita",
+    params: [
+      choice("mode", "Cosa fa", [
+        { value: "grow", label: "+N Presenza" },
+        { value: "double", label: "raddoppia la sua Presenza" },
+        { value: "token", label: "lascia qui una pedina con la sua stessa Presenza" },
+        { value: "switch_side", label: "passa dalla parte dell'avversario" },
+        { value: "vanish", label: "ha una possibilità su due di sparire" },
+      ]),
+      num("amount", "N", 1, 10, 3),
+      choice("cond", "Quando", CONDITIONS),
+    ],
+    text: (p) => {
+      const what =
+        {
+          grow: `+${n(p, "amount")} Presenza`,
+          double: "raddoppia la sua Presenza",
+          token: "lascia in questo quartiere una pedina con la sua stessa Presenza, se c'è posto",
+          switch_side: "passa dalla parte dell'avversario, se lì c'è posto",
+          vanish: "ha una possibilità su due di sparire (esce dalla partita)",
+        }[s(p, "mode")] ?? "";
+      return `A fine partita${when(p)}: ${what}.`;
+    },
+    build: (p) => ({
+      gameEnd: (g, self) => {
+        if (!holds(g, self, s(p, "cond"))) return;
+        const mode = s(p, "mode");
+        const now = Math.max(0, presenceOf(g, self));
+        if (mode === "grow") changePresence(g, self, n(p, "amount"), self);
+        else if (mode === "double") changePresence(g, self, now, self);
+        else if (mode === "token") addToken(g, self.side, self.zone, "Copia", now);
+        else if (mode === "switch_side") changeSide(g, self, null);
+        else if (g.rng() < 0.5) exile(g, self, null);
+      },
+    }),
+  },
+  {
     code: "objective",
     moment: "objective",
     label: "Obiettivo con ricompensa",
@@ -2319,6 +2643,12 @@ export function mergeZoneEffects(parts: ZoneEffect[]): ZoneEffect {
   if (react.length) out.react = (g, self, event) => react.forEach((p) => p.react!(g, self, event));
   const gameStart = all("gameStart");
   if (gameStart.length) out.gameStart = (g, side, card) => gameStart.forEach((p) => p.gameStart!(g, side, card));
+  const drawn = all("drawn");
+  if (drawn.length) out.drawn = (g, side, entry) => drawn.forEach((p) => p.drawn!(g, side, entry));
+  const gameEnd = all("gameEnd");
+  if (gameEnd.length) out.gameEnd = (g, self) => gameEnd.forEach((p) => p.gameEnd!(g, self));
+  const playSelf = all("playSelf");
+  if (playSelf.length) out.playSelf = (g, side, zone, card) => playSelf.every((p) => p.playSelf!(g, side, zone, card));
   const discarded = all("discarded");
   if (discarded.length) out.discarded = (g, side, card, from) => discarded.forEach((p) => p.discarded!(g, side, card, from));
   const objectives = all("objective").map((p) => p.objective!);

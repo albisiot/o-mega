@@ -4,6 +4,7 @@ import type { AbilityFamilies, Side, Threat } from "./types.ts";
 import {
   addToHand,
   canActivateZoneUnit,
+  changePresence,
   computeBoard,
   createZoneGame,
   discardFromDeck,
@@ -202,6 +203,8 @@ describe("the EDITOR's effect templates", () => {
       "react_discard", "hand_cost",
       "end_move_self", "start_move_self", "arrive_scatter", "arrive_hand_position", "arrive_transform", "arrive_summon",
       "react_eliminated", "react_ally_eliminated",
+      "end_unspent", "react_gained", "react_drawn", "arrive_boost_changed", "hand_play_limit", "drawn_effect", "game_end_effect",
+      "arrive_presence",
     ];
 
     it("plays whole matches with every choice of their values, bots on both sides", () => {
@@ -633,6 +636,130 @@ describe("the EDITOR's effect templates", () => {
       expect(g.s.units).toContain(z);
       eliminate(g, place(g, "a", 2, card("X2", 1, 1)), "b");
       expect(g.s.units).not.toContain(z);
+    });
+  });
+
+  describe("unspent Carica, gains, the end of the match, play limits and draws", () => {
+    it("uses the Carica left at the end of the turn", () => {
+      const g = game({
+        DARWIN: spec("end_unspent", { whose: "you", mode: "transform", amount: 1 }),
+        WISDOM: spec("end_unspent", { whose: "you", mode: "grow", amount: 2 }),
+        MEGGAN: spec("end_unspent", { whose: "you", mode: "carry", amount: 1 }),
+        FIRE: spec("end_unspent", { whose: "foe", mode: "double", amount: 1 }),
+        KAROL: spec("end_grow", { amount: 2, cond: "unspent" }),
+      });
+      startZoneTurn(g);
+      g.s.sides.a.charge = 3;
+      g.s.sides.a.spent = 1;
+      g.s.sides.b.spent = g.s.sides.b.charge;
+      const darwin = place(g, "a", 1, card("DARWIN", 0, 0));
+      const wisdom = place(g, "a", 1, card("WISDOM", 1, 1));
+      const meggan = place(g, "a", 1, card("MEGGAN", 1, 1));
+      const fire = place(g, "a", 2, card("FIRE", 1, 3));
+      const karol = place(g, "a", 2, card("KAROL", 1, 1));
+      for (const u of [darwin, wisdom, meggan, fire, karol]) g.fx[u.code!].endTurn!(g, u);
+      expect(darwin.code).toBe("POOL1");
+      expect(wisdom.bonus).toBe(4);
+      expect(g.s.marks).toContainEqual({ kind: "charge", side: "a", turn: g.s.turn + 1, delta: 2 });
+      // Nothing was left to the opponent.
+      expect(fire.bonus).toBe(0);
+      expect(karol.bonus).toBe(2);
+      g.s.sides.b.spent = 0;
+      g.fx.FIRE.endTurn!(g, fire);
+      expect(fire.bonus).toBe(3);
+    });
+
+    it("reacts to lasting gains of Presenza, without feeding itself for ever", () => {
+      const g = game({
+        THENA: spec("react_gained", { who: "ally", mode: "grow", amount: 1 }),
+        MANGOG: spec("react_gained", { who: "foe", mode: "same", amount: 1 }),
+        SIXTH: spec("arrive_boost_changed", { which: "gained", amount: 2 }),
+      });
+      startZoneTurn(g);
+      const t1 = place(g, "a", 0, card("THENA", 1, 1));
+      const t2 = place(g, "a", 1, card("THENA", 1, 1));
+      const x = place(g, "a", 2, card("X", 1, 1));
+      changePresence(g, x, 2, null);
+      expect([t1.bonus, t2.bonus]).toEqual([1, 1]);
+      const mangog = place(g, "b", 0, card("MANGOG", 1, 1));
+      changePresence(g, x, 3, null);
+      expect(mangog.bonus).toBe(3);
+      const plain = place(g, "a", 2, card("Y", 1, 1));
+      g.fx.SIXTH.arrive!(g, place(g, "a", 2, card("SIXTH", 1, 1)));
+      expect(x.bonus).toBe(2 + 3 + 2);
+      expect(plain.bonus).toBe(0);
+    });
+
+    it("acts at the end of the last turn only", () => {
+      const g = game({
+        STONE: spec("game_end_effect", { mode: "grow", amount: 10, cond: "always" }),
+        ALEX: spec("game_end_effect", { mode: "switch_side", amount: 1, cond: "always" }),
+      });
+      g.s.rules.turns = 2;
+      startZoneTurn(g);
+      const stone = place(g, "a", 0, card("STONE", 1, 0));
+      const alex = place(g, "a", 1, card("ALEX", 1, 6));
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(stone.bonus).toBe(0);
+      startZoneTurn(g);
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(stone.bonus).toBe(10);
+      expect(alex.side).toBe("b");
+    });
+
+    it("may be played only where or when its rule says", () => {
+      const g = game({
+        ARISHEM: spec("hand_play_limit", { rule: "left", turn: 4 }),
+        MAKKARI: spec("hand_play_limit", { rule: "by_turn", turn: 1 }),
+        COLOSSUS: spec("hand_play_limit", { rule: "tied", turn: 4 }),
+      });
+      startZoneTurn(g);
+      const arishem = addToHand(g, "a", card("ARISHEM", 1, 1))!;
+      const makkari = addToHand(g, "a", card("MAKKARI", 1, 1))!;
+      const colossus = addToHand(g, "a", card("COLOSSUS", 1, 1))!;
+      expect(g.s.districts.map((_, z) => zonePlayCost(g, "a", arishem.hid, z) !== null)).toEqual([true, false, false]);
+      place(g, "b", 2, card("Y", 1, 3));
+      expect(g.s.districts.map((_, z) => zonePlayCost(g, "a", colossus.hid, z) !== null)).toEqual([true, true, false]);
+      expect(zonePlayCost(g, "a", makkari.hid, 1)).not.toBeNull();
+      g.s.turn = 2;
+      expect(zonePlayCost(g, "a", makkari.hid, 1)).toBeNull();
+    });
+
+    it("acts when it is drawn, and knows it was drawn this turn", () => {
+      const g = game({
+        CHEAP: spec("drawn_effect", { mode: "cheaper", amount: 1 }),
+        BOMB: spec("drawn_effect", { mode: "discard_random", amount: 1 }),
+        COSMOS: spec("drawn_effect", { mode: "reshuffle", amount: 1 }),
+        SURTHUR: spec("react_drawn", { who: "foe", which: "extra", mode: "grow", amount: 2, limit: "every" }),
+        LONG: spec("arrive_presence", { target: "self", amount: 2, cond: "drawn_this_turn" }),
+      });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      a.deck.unshift(card("CHEAP", 3, 1));
+      expect(drawCard(g, "a")!.costDelta).toBe(-1);
+      a.hand = [];
+      addToHand(g, "a", card("X", 1, 1));
+      a.deck.unshift(card("BOMB", 0, 0));
+      drawCard(g, "a");
+      expect(a.hand).toEqual([]);
+      expect(a.discarded.map((c) => c.code)).toEqual(expect.arrayContaining(["BOMB", "X"]));
+      const before = a.hand.length;
+      a.deck.unshift(card("COSMOS", 6, 8));
+      drawCard(g, "a");
+      expect(a.once).toEqual(["drawn_COSMOS"]);
+      expect(a.hand.length).toBe(before + 1);
+
+      const surthur = place(g, "a", 0, card("SURTHUR", 1, 1));
+      drawCard(g, "b", true);
+      expect(surthur.bonus).toBe(0);
+      drawCard(g, "b");
+      expect(surthur.bonus).toBe(2);
+
+      a.hand = [];
+      a.deck.unshift(card("LONG", 1, 1));
+      const long = drawCard(g, "a")!;
+      resolveZoneTurn(g, { a: [{ hid: long.hid, zone: 1 }], b: [] });
+      expect(g.s.units.find((u) => u.code === "LONG")?.bonus).toBe(2);
     });
   });
 

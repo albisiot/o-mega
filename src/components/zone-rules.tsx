@@ -78,7 +78,9 @@ const MOMENTS: Entry[] = [
   },
   { term: "Inizio partita", moment: "game_start", text: "Agisce prima della prima mano, mentre la carta è ancora nel mazzo (per esempio per partire in mano)." },
   { term: "Allo scarto", moment: "discard", text: "Agisce quando un effetto scarta questa carta dalla mano o dal mazzo." },
-  { term: "In mano", moment: "hand", text: "Cambia il Costo della carta mentre è nella tua mano: il Costo che vedi sulla carta in mano è già quello giusto." },
+  { term: "In mano", moment: "hand", text: "Vale mentre la carta è nella tua mano: ne cambia il Costo (quello che vedi sulla carta è già giusto) oppure dice dove e quando si può giocare (i quartieri dove non può andare restano spenti)." },
+  { term: "Alla pesca", moment: "drawn", text: "Agisce quando peschi questa carta, a inizio turno o per un effetto." },
+  { term: "Fine partita", moment: "game_end", text: "Agisce una volta sola, alla fine dell'ultimo turno, se la carta è in gioco: prima che si contino i quartieri." },
   { term: "Obiettivo", moment: "objective", text: "Un compito scritto sulla carta. Si controlla a fine turno, con la carta in mano o in gioco: la prima volta che è compiuto dà la ricompensa, una volta sola per partita." },
   {
     term: "«A tua scelta»",

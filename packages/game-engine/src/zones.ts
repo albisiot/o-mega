@@ -73,6 +73,8 @@ export type ZoneHandCard = {
   costDelta: number;
   /** Presenza it brings back into play (Vera Kross). */
   bonus: number;
+  /** The turn it was drawn in (missing: it came another way); its unit keeps it in `memo.drawnTurn`. */
+  drawnTurn?: number;
 };
 
 /** A temporary or lasting rule left by an effect that has already acted. */
@@ -121,6 +123,8 @@ export type ZoneSideState = {
   objectives: string[];
   /** The last card of this side whose arrival effect ran (Multitude copies it). */
   lastArrivalEffect: string | null;
+  /** Keys of the once-per-match effects of cards out of play already used («la prima volta che la peschi»). */
+  once?: string[];
 };
 
 export type ZoneDistrict = { threat: Threat; revealed: boolean; silenced: boolean };
@@ -159,6 +163,8 @@ export type ZoneEvent =
   | { type: "returned"; unit: ZoneUnit }
   /** A unit lost Presenza for good because of `source`. */
   | { type: "lost"; unit: ZoneUnit; amount: number; source: ZoneUnit | null }
+  /** A unit gained Presenza for good because of `source` (not the «Sempre» contributions). */
+  | { type: "gained"; unit: ZoneUnit; amount: number; source: ZoneUnit | null }
   /** A card left `side`'s hand or deck for the discard pile. */
   | { type: "discarded"; side: Side; card: ZoneCard; from: "hand" | "deck"; by: Side | null }
   /** A unit left the match for good (no «eliminated» event: it was not eliminated). */
@@ -169,8 +175,8 @@ export type ZoneEvent =
   | { type: "transformed"; unit: ZoneUnit; from: string | null }
   /** A unit's ability was activated by its owner. */
   | { type: "activated"; unit: ZoneUnit }
-  /** `side` drew a card. */
-  | { type: "drawn"; side: Side; card: ZoneCard };
+  /** `side` drew a card; `start`: the draw at the start of the turn. */
+  | { type: "drawn"; side: Side; card: ZoneCard; start?: boolean };
 
 /** What a protection may stop: «eliminate» also covers the exile, «control» the change of side. */
 export type ZoneGuardAction = "eliminate" | "move" | "control";
@@ -199,6 +205,12 @@ export type ZoneEffect = {
   react?: (g: ZoneGame, self: ZoneUnit, event: ZoneEvent) => void;
   /** «Inizio partita»: for each card of the decks, before the first hand is drawn. */
   gameStart?: (g: ZoneGame, side: Side, card: ZoneCard) => void;
+  /** «Alla pesca»: when this card itself is drawn (`entry`: it, already in the hand). */
+  drawn?: (g: ZoneGame, side: Side, entry: ZoneHandCard) => void;
+  /** «Fine partita»: once, at the end of the last turn, while it is in play (after the objectives). */
+  gameEnd?: (g: ZoneGame, self: ZoneUnit) => void;
+  /** «In mano»: where and when this card itself may be played (false: not into `zone` now). */
+  playSelf?: (g: ZoneGame, side: Side, zone: number, card: ZoneCard) => boolean;
   /** «Allo scarto»: when this card itself is discarded from its owner's hand or deck. */
   discarded?: (g: ZoneGame, side: Side, card: ZoneCard, from: "hand" | "deck") => void;
   /**
@@ -350,8 +362,8 @@ export function cloneZoneGame(g: ZoneGame, rng: Rng): ZoneGame {
   return { s: structuredClone(g.s), fx: g.fx, rng };
 }
 
-/** Draws the top card of the side's deck, if there is room in the hand. */
-export function drawCard(g: ZoneGame, side: Side): ZoneHandCard | null {
+/** Draws the top card of the side's deck, if there is room in the hand (`start`: the draw of the turn). */
+export function drawCard(g: ZoneGame, side: Side, start = false): ZoneHandCard | null {
   const st = g.s.sides[side];
   if (st.deck.length === 0 || st.hand.length >= g.s.rules.handLimit) return null;
   const card = st.deck.shift()!;
@@ -359,7 +371,11 @@ export function drawCard(g: ZoneGame, side: Side): ZoneHandCard | null {
   for (const m of g.s.marks) {
     if (m.kind === "watch_draws" && m.side !== side && entry) see(g, m.side, { kind: "draw", turn: g.s.turn, source: "P328", codes: [card.code] });
   }
-  if (entry) emit(g, { type: "drawn", side, card });
+  if (entry) {
+    entry.drawnTurn = g.s.turn;
+    emit(g, { type: "drawn", side, card, ...(start ? { start } : {}) });
+    g.fx[card.code]?.drawn?.(g, side, entry);
+  }
   return entry;
 }
 
@@ -385,7 +401,7 @@ export function startZoneTurn(g: ZoneGame): void {
   s.turn += 1;
   if (s.turn <= s.districts.length) s.districts[s.turn - 1].revealed = true;
   for (const side of SIDES) {
-    drawCard(g, side);
+    drawCard(g, side, true);
     const extra = s.marks
       .filter((m): m is Extract<ZoneMark, { kind: "charge" }> => m.kind === "charge" && m.side === side && m.turn === s.turn)
       .reduce((sum, m) => sum + m.delta, 0);
@@ -614,6 +630,7 @@ export function changePresence(g: ZoneGame, target: ZoneUnit, delta: number, sou
   if (d === 0) return 0;
   target.bonus += d;
   if (d < 0) emit(g, { type: "lost", unit: target, amount: -d, source });
+  else emit(g, { type: "gained", unit: target, amount: d, source });
   return d;
 }
 
@@ -984,6 +1001,8 @@ function playRules(g: ZoneGame, side: Side, zone: number, card: ZoneCard): { blo
 export function zonePlayCost(g: ZoneGame, side: Side, hid: number, zone: number): number | null {
   const entry = g.s.sides[side].hand.find((h) => h.hid === hid);
   if (!entry || zone < 0 || zone >= g.s.districts.length) return null;
+  const own = g.fx[entry.card.code]?.playSelf;
+  if (own && !own(g, side, zone, entry.card)) return null;
   const rule = playRules(g, side, zone, entry.card);
   if (rule.blocked) return null;
   let cost = entry.card.cost + entry.costDelta + rule.costDelta + (g.fx[entry.card.code]?.handCost?.(g, side, entry.card) ?? 0);
@@ -1071,6 +1090,7 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
   st.hand = st.hand.filter((h) => h !== entry);
   const unit = makeUnit(g, side, play.zone, entry.card);
   unit.bonus = entry.bonus;
+  if (entry.drawnTurn !== undefined) unit.memo.drawnTurn = entry.drawnTurn;
   g.s.units.push(unit);
   log(g, `${side}: ${unit.name} nel quartiere ${play.zone + 1}`, unit.uid);
   const marks = consumeSilenceMarks(g, unit);
@@ -1089,7 +1109,8 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
 
 /**
  * Plays a whole turn: each side in reveal order activates (`activations`: uids of its units) and
- * reveals its plays; then the end-of-turn effects and the objectives.
+ * reveals its plays; then the end-of-turn effects and the objectives; after the last turn, the
+ * «Fine partita» effects.
  */
 export function resolveZoneTurn(g: ZoneGame, plays: Record<Side, ZonePlay[]>, activations?: Partial<Record<Side, number[]>>): void {
   for (const side of SIDES) {
@@ -1113,6 +1134,13 @@ export function resolveZoneTurn(g: ZoneGame, plays: Record<Side, ZonePlay[]>, ac
     if (endTurn) acting(g, u, () => endTurn(g, u));
   }
   checkObjectives(g);
+  if (isZoneGameOver(g)) {
+    for (const u of [...g.s.units].sort((x, y) => x.order - y.order)) {
+      if (!isInPlay(g, u)) continue;
+      const gameEnd = effectOf(g, u)?.gameEnd;
+      if (gameEnd) acting(g, u, () => gameEnd(g, u));
+    }
+  }
   g.s.marks = g.s.marks.filter((m) => !("turn" in m) || m.turn === null || m.turn > g.s.turn);
 }
 
