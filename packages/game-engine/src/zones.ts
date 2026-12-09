@@ -95,7 +95,9 @@ export type ZoneMark =
    * or «bounce» (back to the hand, a 0 token in its place): after its arrival. `source`: the unit
    * that left it, which it never hits.
    */
-  | { kind: "next_card"; side: Side; zone: number | null; turn: number | null; count: number | null; what: "zero" | "boost" | "eliminate" | "bounce" | "free"; delta: number; source: number };
+  | { kind: "next_card"; side: Side; zone: number | null; turn: number | null; count: number | null; what: "zero" | "boost" | "eliminate" | "bounce" | "free"; delta: number; source: number }
+  /** `side`'s next activation (not of `source`) acts twice. */
+  | { kind: "double_activation"; side: Side; source: number };
 
 /**
  * Something a side has seen thanks to an effect, kept for the player's screen (the bots do not
@@ -133,6 +135,8 @@ export type ZoneSideState = {
   lastArrivalEffect: string | null;
   /** Keys of the once-per-match effects of cards out of play already used («la prima volta che la peschi»). */
   once?: string[];
+  /** Running counts of the match: «drawn» (cards drawn after the starting hand), «returned» (cards back in the hand from play). */
+  counts?: Record<string, number>;
 };
 
 export type ZoneDistrict = { threat: Threat; revealed: boolean; silenced: boolean };
@@ -184,6 +188,8 @@ export type ZoneEvent =
   | { type: "transformed"; unit: ZoneUnit; from: string | null }
   /** A unit's ability was activated by its owner. */
   | { type: "activated"; unit: ZoneUnit }
+  /** `side`'s deck was shuffled (shuffleZoneDeck). */
+  | { type: "shuffled"; side: Side }
   /** A card entered `side`'s hand another way than drawn from the deck (created, returned, taken back…). */
   | { type: "hand_added"; side: Side; card: ZoneCard }
   /** A unit lost its effect (it was not silenced before). */
@@ -247,6 +253,14 @@ export type ZoneEffect = {
    * +4»), recomputed every time: `add(zone, side, delta)`. Read base presences only.
    */
   zoneBonus?: (g: ZoneGame, self: ZoneUnit, add: (zone: number, side: Side, delta: number) => void) => void;
+  /** A district's total multiplied (Arno Stark: ×2 the opposing total here). Applied after zoneBonus. */
+  zoneScale?: (g: ZoneGame, self: ZoneUnit, scale: (zone: number, side: Side, factor: number) => void) => void;
+  /** Its district can't be won by its own side («self», The Maker) or by the other one («foe»): nobody leads it instead. */
+  forfeit?: "self" | "foe";
+  /** While in play, the first and the last district are next to each other (Gwenpool). */
+  wrapsDistricts?: boolean;
+  /** «In mano», at the end of every turn it stays in its owner's hand (Toxin, Husk). */
+  handEndTurn?: (g: ZoneGame, side: Side, entry: ZoneHandCard) => void;
   /** «In mano»: how this card's own Costo changes while it is in its owner's hand (CSV: Khonshu, Husk). */
   handCost?: (g: ZoneGame, side: Side, card: ZoneCard) => number;
   /** Who takes a tied district (null: nobody's rule). */
@@ -388,6 +402,7 @@ export function drawCard(g: ZoneGame, side: Side, start = false): ZoneHandCard |
   }
   if (entry) {
     entry.drawnTurn = g.s.turn;
+    if (g.s.turn >= 1) bump(g, side, "drawn");
     emit(g, { type: "drawn", side, card, ...(start ? { start } : {}) });
     g.fx[card.code]?.drawn?.(g, side, entry);
   }
@@ -502,7 +517,8 @@ export function leadsOnBase(g: ZoneGame, side: Side, zone: number): boolean {
   return baseTotal(g, zone, side) > baseTotal(g, zone, otherSide(side));
 }
 
-export type ZoneBoard = { presence: Map<number, number>; totals: Record<Side, number>[] };
+/** `barred`: per district, the sides that can't win it (ZoneEffect.forfeit); absent when none. */
+export type ZoneBoard = { presence: Map<number, number>; totals: Record<Side, number>[]; barred?: Side[][] };
 
 /** Every unit's Presenza now, ongoing effects included. */
 export function computeBoard(g: ZoneGame): ZoneBoard {
@@ -540,10 +556,21 @@ export function computeBoard(g: ZoneGame): ZoneBoard {
       if (zone >= 0 && zone < bonus.length) bonus[zone][side] += delta;
     });
   }
+  const scale = s.districts.map((): Record<Side, number> => ({ a: 1, b: 1 }));
+  for (const [src, e] of effects) {
+    e.zoneScale?.(g, src, (zone, side, factor) => {
+      if (zone >= 0 && zone < scale.length) scale[zone][side] *= factor;
+    });
+  }
   totals.forEach((t, zone) => {
-    for (const side of SIDES) t[side] = Math.max(0, t[side] + bonus[zone][side]);
+    for (const side of SIDES) t[side] = Math.floor(Math.max(0, t[side] + bonus[zone][side]) * scale[zone][side]);
   });
-  return { presence, totals };
+  const forfeits = effects.filter(([, e]) => e.forfeit);
+  if (forfeits.length === 0) return { presence, totals };
+  const barred = s.districts.map((_, zone): Side[] =>
+    SIDES.filter((side) => forfeits.some(([u, e]) => u.zone === zone && (e.forfeit === "self") === (u.side === side))),
+  );
+  return { presence, totals, barred };
 }
 
 export function presenceOf(g: ZoneGame, unit: ZoneUnit): number {
@@ -557,16 +584,44 @@ export function zoneTotal(g: ZoneGame, zone: number, side: Side): number {
 /** Who holds each district now: more Presenza, or a tie rule; null: nobody. */
 export function zoneLeaders(g: ZoneGame, board = computeBoard(g)): (Side | null)[] {
   return board.totals.map((t, zone) => {
-    if (t.a > t.b) return "a";
-    if (t.b > t.a) return "b";
-    for (const [u, e] of activeEffects(g)) {
-      if (u.zone === zone && e.tieBreak) {
-        const winner = e.tieBreak(g, u, zone);
-        if (winner) return winner;
-      }
-    }
-    return null;
+    const leader = leaderOf(g, t, zone);
+    return leader && board.barred?.[zone].includes(leader) ? null : leader;
   });
+}
+
+/** The districts next to `zone` (the first and the last too, while a «wrapsDistricts» card is in play). */
+export function adjacentDistricts(g: ZoneGame, zone: number): number[] {
+  const last = g.s.districts.length - 1;
+  const out = g.s.districts.map((_, z) => z).filter((z) => Math.abs(z - zone) === 1);
+  if (last >= 2 && (zone === 0 || zone === last) && activeEffects(g).some(([, e]) => e.wrapsDistricts)) out.push(zone === 0 ? last : 0);
+  return out;
+}
+
+/** Who leads a district with totals `t` (ties: the tieBreak effects in it). */
+function leaderOf(g: ZoneGame, t: Record<Side, number>, zone: number): Side | null {
+  if (t.a > t.b) return "a";
+  if (t.b > t.a) return "b";
+  for (const [u, e] of activeEffects(g)) {
+    if (u.zone === zone && e.tieBreak) {
+      const winner = e.tieBreak(g, u, zone);
+      if (winner) return winner;
+    }
+  }
+  return null;
+}
+
+/** Adds one to a running count of `side` (ZoneSideState.counts). */
+function bump(g: ZoneGame, side: Side, key: string): void {
+  const st = g.s.sides[side];
+  st.counts = { ...st.counts, [key]: (st.counts?.[key] ?? 0) + 1 };
+}
+
+/** Shuffles `side`'s deck («mescola»): the effects that wait for it hear about it. */
+export function shuffleZoneDeck(g: ZoneGame, side: Side): void {
+  const st = g.s.sides[side];
+  st.deck = shuffle(g.rng, st.deck);
+  log(g, `${side}: mazzo mescolato`);
+  emit(g, { type: "shuffled", side });
 }
 
 export function zonesLed(g: ZoneGame, side: Side, board = computeBoard(g)): number {
@@ -667,6 +722,7 @@ export function eliminate(g: ZoneGame, target: ZoneUnit, by: Side | null): boole
   const wasActive = isActive(g, target);
   removeUnit(g, target);
   if (target.code) g.s.sides[target.side].eliminated.push(target);
+  if (by !== null && by !== target.side) target.memo.lostTurn = g.s.turn;
   log(g, `${target.name} eliminata`, target.uid);
   emit(g, { type: "left", unit: target, from: zone });
   emit(g, { type: "eliminated", unit: target, zone, by }, wasActive ? [target] : []);
@@ -701,6 +757,7 @@ export function returnToHand(g: ZoneGame, target: ZoneUnit, costDelta = 0, bonus
   const wasActive = isActive(g, target);
   removeUnit(g, target);
   const entry = card ? addToHand(g, target.side, card, costDelta, bonus) : null;
+  if (entry) bump(g, target.side, "returned");
   emit(g, { type: "left", unit: target, from: zone });
   emit(g, { type: "returned", unit: target, ...(entry ? { hid: entry.hid } : {}) }, wasActive ? [target] : []);
   return true;
@@ -979,6 +1036,20 @@ function activateUnit(g: ZoneGame, unit: ZoneUnit): void {
   log(g, `${unit.side}: ${unit.name} attivata`, unit.uid);
   acting(g, unit, () => activate(g, unit));
   emit(g, { type: "activated", unit });
+  const twice = g.s.marks.find((m) => m.kind === "double_activation" && m.side === unit.side && m.source !== unit.uid);
+  if (twice) {
+    g.s.marks = g.s.marks.filter((m) => m !== twice);
+    triggerActivation(g, unit);
+  }
+}
+
+/** Runs `unit`'s «Attiva» effect once more, free and without using it up (Bor, Scattershot). */
+export function triggerActivation(g: ZoneGame, unit: ZoneUnit): void {
+  const e = effectOf(g, unit);
+  if (!isInPlay(g, unit) || !e?.activate || (e.canActivate && !e.canActivate(g, unit))) return;
+  const activate = e.activate;
+  acting(g, unit, () => activate(g, unit));
+  emit(g, { type: "activated", unit });
 }
 
 /** End of turn: the objectives of the cards in hand and in play that are done get their reward. */
@@ -1190,6 +1261,9 @@ export function resolveZoneTurn(g: ZoneGame, plays: Record<Side, ZonePlay[]>, ac
     if (!isInPlay(g, u)) continue;
     const endTurn = effectOf(g, u)?.endTurn;
     if (endTurn) acting(g, u, () => endTurn(g, u));
+  }
+  for (const side of SIDES) {
+    for (const h of [...g.s.sides[side].hand]) g.fx[h.card.code]?.handEndTurn?.(g, side, h);
   }
   checkObjectives(g);
   if (isZoneGameOver(g)) {

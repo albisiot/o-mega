@@ -20,6 +20,7 @@ import {
   returnToHand,
   startZoneTurn,
   zoneActivationCost,
+  zoneLeaders,
   zonePlayCost,
   type ZoneCard,
   type ZoneGame,
@@ -212,10 +213,13 @@ describe("the EDITOR's effect templates", () => {
       "ongoing_play_rule", "arrive_next_card", "arrive_side_change", "arrive_by_presence", "react_returned", "activate_by_turns",
       "ongoing_tokens", "ongoing_hide", "arrive_tokens_per", "arrive_silence_moment", "ongoing_allies", "end_grow", "objective",
       "react_silenced", "react_hand_added", "ongoing_nullify", "start_eliminate_self", "discard_into_play",
+      "hand_cost_if", "hand_end_turn", "ongoing_zone_scale", "ongoing_forfeit", "ongoing_wrap", "discard_rotate",
+      "arrive_trigger_activations", "react_shuffled",
     ];
 
-    it("plays whole matches with every choice of their values, bots on both sides", () => {
-      for (const code of NEW) {
+    // One test per template: each plays a whole match for every choice of its values, bots on both sides.
+    for (const code of NEW) {
+      it(`plays whole matches with every choice of ${code}`, () => {
         const t = ZONE_EFFECT_TEMPLATES.find((x) => x.code === code)!;
         const base = defaultZoneParams(t);
         const variants = [base];
@@ -235,8 +239,8 @@ describe("the EDITOR's effect templates", () => {
           }
           expect(g.s.turn, `${code} ${JSON.stringify(params)}`).toBe(g.s.rules.turns);
         }
-      }
-    }, 60_000);
+      }, 60_000);
+    }
 
     it("discards the card it names, from the hand it names", () => {
       const g = game({ PICK: spec("arrive_discard_pick", { who: "foe", which: "priciest", maxCost: 9, cond: "always" }) });
@@ -1076,6 +1080,122 @@ describe("the EDITOR's effect templates", () => {
       resolveZoneTurn(g, { a: [{ hid: x.hid, zone: 1 }], b: [] });
       expect(g.s.units.find((u) => u.code === "X")?.zone).toBe(1);
       expect(zonePlayCost(g, "a", y.hid, 1)).toBeNull();
+    });
+  });
+
+  describe("costs in hand, district totals, rotating numbers, repeated activations, shuffles", () => {
+    it("counts draws, returns, cards of a Costo and covered cards, down to a minimum", () => {
+      const g = game({
+        MAESTRO: spec("hand_cost", { mode: "less", amount: 1, per: "drawn" }),
+        RAZOR: spec("hand_cost", { mode: "less", amount: 1, per: "returned" }),
+        BATROC: spec("hand_cost", { mode: "less", amount: 1, per: "allies_cost", costN: 3, min: 1 }),
+        JUSTICE: spec("hand_cost", { mode: "less", amount: 1, per: "covered" }),
+        SHROUD: spec("ongoing_hide", { who: "allies_here", until: "always" }),
+      });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      a.hand = [];
+      const maestro = addToHand(g, "a", card("MAESTRO", 12, 20))!;
+      const razor = addToHand(g, "a", card("RAZOR", 8, 11))!;
+      const batroc = addToHand(g, "a", card("BATROC", 3, 4))!;
+      const justice = addToHand(g, "a", card("JUSTICE", 6, 9))!;
+      drawCard(g, "a");
+      expect(zonePlayCost(g, "a", maestro.hid, 0)).toBe(12 - 2);
+      returnToHand(g, place(g, "a", 0, card("X", 1, 1)));
+      expect(zonePlayCost(g, "a", razor.hid, 0)).toBe(7);
+      for (const z of [0, 1, 2]) place(g, "a", z, card(`T${z}`, 3, 1));
+      expect(zonePlayCost(g, "a", batroc.hid, 0)).toBe(1);
+      place(g, "a", 1, card("SHROUD", 1, 1));
+      expect(zonePlayCost(g, "a", justice.hid, 0)).toBe(6 - 1);
+    });
+
+    it("costs 1 after a loss, and changes while it stays in the hand", () => {
+      const g = game({
+        GOLIATH: spec("hand_cost_if", { cost: 1, cond: "lost_card" }),
+        TOXIN: spec("hand_end_turn", { cost: -1, presence: -2 }),
+      });
+      startZoneTurn(g);
+      const goliath = addToHand(g, "a", card("GOLIATH", 6, 8))!;
+      const toxin = addToHand(g, "a", card("TOXIN", 10, 18))!;
+      expect(zonePlayCost(g, "a", goliath.hid, 0)).toBe(6);
+      eliminate(g, place(g, "a", 0, card("X", 1, 1)), "b");
+      expect(zonePlayCost(g, "a", goliath.hid, 0)).toBe(1);
+      resolveZoneTurn(g, { a: [], b: [] });
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect([toxin.costDelta, toxin.bonus]).toEqual([-2, -4]);
+    });
+
+    it("doubles a total, keeps a district from being won, and joins the first and last districts", () => {
+      const g = game({
+        ARNO: spec("ongoing_zone_scale", { side: "foe", how: "double", where: "here" }),
+        MAKER: spec("ongoing_forfeit", { who: "self" }),
+        GAUNT: spec("ongoing_zone_total", { where: "adjacent", side: "you", amount: 3, cond: "always" }),
+        GWEN: spec("ongoing_wrap", {}),
+      });
+      startZoneTurn(g);
+      const arno = place(g, "a", 0, card("ARNO", 0, 5));
+      const y = place(g, "b", 0, card("Y", 1, 4));
+      let board = computeBoard(g);
+      expect(board.totals[0]).toEqual({ a: board.presence.get(arno.uid), b: 2 * board.presence.get(y.uid)! });
+      place(g, "a", 1, card("MAKER", 7, 9));
+      expect(zoneLeaders(g)[1]).toBeNull();
+      place(g, "a", 2, card("GAUNT", 3, 1));
+      const before = computeBoard(g).totals[0].a;
+      place(g, "b", 1, card("GWEN", 2, 1));
+      board = computeBoard(g);
+      expect(board.totals[0].a).toBe(before + 3);
+    });
+
+    it("comes back to the hand with its numbers turned", () => {
+      const g = game({ PUNK: spec("discard_rotate", { a: 12, b: 0 }) });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      a.hand = [];
+      const seen: [number, number][] = [];
+      let entry = addToHand(g, "a", card("PUNK", 6, 0))!;
+      for (let i = 0; i < 4; i++) {
+        discardFromHand(g, "a", entry.hid, "b");
+        entry = a.hand.find((h) => h.card.code === "PUNK")!;
+        seen.push([entry.card.cost + entry.costDelta, entry.card.presence + entry.bonus]);
+      }
+      expect(seen).toEqual([[0, 6], [12, 0], [0, 12], [6, 0]]);
+    });
+
+    it("sets off the activations of its cards, and doubles the next one", () => {
+      const g = game({
+        BOR: spec("arrive_trigger_activations", { where: "here" }),
+        GROW: spec("activate_paid", { cost: 1, repeat: "turn", what: "grow", amount: 2 }),
+        SCAT: spec("activate_paid", { cost: 1, repeat: "turn", what: "double_next", amount: 1 }),
+      });
+      startZoneTurn(g);
+      const grow = place(g, "a", 1, card("GROW", 2, 1));
+      g.fx.BOR.arrive!(g, place(g, "a", 1, card("BOR", 6, 11)));
+      expect(grow.bonus).toBe(2);
+      const scat = place(g, "a", 0, card("SCAT", 2, 1));
+      scat.turn = 0;
+      grow.turn = 0;
+      g.s.sides.a.charge = 5;
+      resolveZoneTurn(g, { a: [], b: [] }, { a: [scat.uid, grow.uid] });
+      expect(grow.bonus).toBe(2 + 4);
+    });
+
+    it("hears shuffled decks", () => {
+      const g = game({
+        BAV: spec("activate_paid", { cost: 0, repeat: "turn", what: "shuffle", amount: 1 }),
+        BRIT: spec("react_shuffled", { whose: "any", mode: "grow", amount: 2 }),
+        GRIM: spec("react_shuffled", { whose: "you", mode: "weaken_foe", amount: 1 }),
+        CYCLE: spec("arrive_hand_cycle", { count: "all", draw: 0 }),
+      });
+      startZoneTurn(g);
+      const bav = place(g, "a", 0, card("BAV", 1, 2));
+      bav.turn = 0;
+      const brit = place(g, "a", 1, card("BRIT", 6, 0));
+      place(g, "a", 2, card("GRIM", 2, 2));
+      const foe = place(g, "b", 2, card("Y", 1, 5));
+      resolveZoneTurn(g, { a: [], b: [] }, { a: [bav.uid] });
+      expect([brit.bonus, foe.bonus]).toEqual([2, -1]);
+      g.fx.CYCLE.arrive!(g, place(g, "b", 0, card("CYCLE", 1, 1)));
+      expect([brit.bonus, foe.bonus]).toEqual([4, -1]);
     });
   });
 
