@@ -90,11 +90,12 @@ export type ZoneMark =
   | { kind: "reveal_first"; side: Side; turn: number | null }
   /**
    * The next card(s) `side` plays (in `zone`, null: anywhere): `count` of them (null: every one), on
-   * `turn` only (null: from now on). «zero»: Presenza written 0; «boost»: `delta` more; «eliminate»
+   * `turn` only (null: from now on). «zero»: Presenza written 0; «boost»: `delta` more; «free»: it
+   * ignores the play rules (closed districts, its own limits); «eliminate»
    * or «bounce» (back to the hand, a 0 token in its place): after its arrival. `source`: the unit
    * that left it, which it never hits.
    */
-  | { kind: "next_card"; side: Side; zone: number | null; turn: number | null; count: number | null; what: "zero" | "boost" | "eliminate" | "bounce"; delta: number; source: number };
+  | { kind: "next_card"; side: Side; zone: number | null; turn: number | null; count: number | null; what: "zero" | "boost" | "eliminate" | "bounce" | "free"; delta: number; source: number };
 
 /**
  * Something a side has seen thanks to an effect, kept for the player's screen (the bots do not
@@ -183,6 +184,10 @@ export type ZoneEvent =
   | { type: "transformed"; unit: ZoneUnit; from: string | null }
   /** A unit's ability was activated by its owner. */
   | { type: "activated"; unit: ZoneUnit }
+  /** A card entered `side`'s hand another way than drawn from the deck (created, returned, taken back…). */
+  | { type: "hand_added"; side: Side; card: ZoneCard }
+  /** A unit lost its effect (it was not silenced before). */
+  | { type: "silenced"; unit: ZoneUnit; by: Side | null }
   /** `side` drew a card; `start`: the draw at the start of the turn. */
   | { type: "drawn"; side: Side; card: ZoneCard; start?: boolean };
 
@@ -248,6 +253,8 @@ export type ZoneEffect = {
   tieBreak?: (g: ZoneGame, self: ZoneUnit, zone: number) => Side | null;
   /** True: the other side sees `unit` face down (Caligine, P311). */
   hides?: (g: ZoneGame, self: ZoneUnit, unit: ZoneUnit) => boolean;
+  /** «Vale 0»: the cards in its district (all, or only the opposing ones) count 0 Presenza (Nullifier). */
+  nullifies?: "all" | "foes";
   /** Its Presenza never changes (Pressa). */
   fixed?: boolean;
   /** It may be played into a full district (Lattice). */
@@ -375,7 +382,7 @@ export function drawCard(g: ZoneGame, side: Side, start = false): ZoneHandCard |
   const st = g.s.sides[side];
   if (st.deck.length === 0 || st.hand.length >= g.s.rules.handLimit) return null;
   const card = st.deck.shift()!;
-  const entry = addToHand(g, side, card);
+  const entry = addToHand(g, side, card, 0, 0, true);
   for (const m of g.s.marks) {
     if (m.kind === "watch_draws" && m.side !== side && entry) see(g, m.side, { kind: "draw", turn: g.s.turn, source: "P328", codes: [card.code] });
   }
@@ -387,11 +394,13 @@ export function drawCard(g: ZoneGame, side: Side, start = false): ZoneHandCard |
   return entry;
 }
 
-export function addToHand(g: ZoneGame, side: Side, card: ZoneCard, costDelta = 0, bonus = 0): ZoneHandCard | null {
+/** Puts `card` into `side`'s hand, if there is room (`drawn`: it comes from the deck, drawCard). */
+export function addToHand(g: ZoneGame, side: Side, card: ZoneCard, costDelta = 0, bonus = 0, drawn = false): ZoneHandCard | null {
   const st = g.s.sides[side];
   if (st.hand.length >= g.s.rules.handLimit) return null;
   const entry: ZoneHandCard = { hid: g.s.nextUid++, card, costDelta, bonus };
   st.hand.push(entry);
+  if (!drawn) emit(g, { type: "hand_added", side, card });
   return entry;
 }
 
@@ -516,6 +525,7 @@ export function computeBoard(g: ZoneGame): ZoneBoard {
     let p = fixed ? u.base : basePresence(g, u) + (contrib.get(u.uid) ?? 0);
     for (const [src, e] of effects) {
       if (e.capOpponents !== undefined && src.zone === u.zone && src.side !== u.side) p = Math.min(p, e.capOpponents);
+      if (e.nullifies && src.zone === u.zone && (e.nullifies === "all" || src.side !== u.side)) p = 0;
     }
     presence.set(u.uid, Math.max(0, p));
   }
@@ -746,8 +756,17 @@ export function putIntoPlay(g: ZoneGame, side: Side, zone: number, card: ZoneCar
   return unit;
 }
 
-export function silence(g: ZoneGame, target: ZoneUnit): void {
-  if (isInPlay(g, target)) target.silenced = true;
+export function silence(g: ZoneGame, target: ZoneUnit, by: Side | null = null): void {
+  if (!isInPlay(g, target) || target.silenced) return;
+  target.silenced = true;
+  emit(g, { type: "silenced", unit: target, by });
+}
+
+/** Whether `side`'s next card into `zone` ignores the play rules («free» next_card mark). */
+function freePlay(g: ZoneGame, side: Side, zone: number): boolean {
+  return g.s.marks.some(
+    (m) => m.kind === "next_card" && m.what === "free" && m.side === side && (m.zone === null || m.zone === zone) && (m.turn === null || m.turn === g.s.turn) && m.count !== 0,
+  );
 }
 
 export function addMark(g: ZoneGame, mark: ZoneMark): void {
@@ -991,6 +1010,11 @@ function checkObjectives(g: ZoneGame): void {
 // ---------------------------------------------------------------------------
 
 function playRules(g: ZoneGame, side: Side, zone: number, card: ZoneCard): { blocked: boolean; costDelta: number } {
+  const rules = playRulesAsWritten(g, side, zone, card);
+  return rules.blocked && freePlay(g, side, zone) ? { blocked: false, costDelta: rules.costDelta } : rules;
+}
+
+function playRulesAsWritten(g: ZoneGame, side: Side, zone: number, card: ZoneCard): { blocked: boolean; costDelta: number } {
   let blocked = false;
   let costDelta = 0;
   for (const [u, e] of activeEffects(g)) {
@@ -1011,7 +1035,7 @@ export function zonePlayCost(g: ZoneGame, side: Side, hid: number, zone: number)
   const entry = g.s.sides[side].hand.find((h) => h.hid === hid);
   if (!entry || zone < 0 || zone >= g.s.districts.length) return null;
   const own = g.fx[entry.card.code]?.playSelf;
-  if (own && !own(g, side, zone, entry.card)) return null;
+  if (own && !own(g, side, zone, entry.card) && !freePlay(g, side, zone)) return null;
   const rule = playRules(g, side, zone, entry.card);
   if (rule.blocked) return null;
   let cost = entry.card.cost + entry.costDelta + rule.costDelta + (g.fx[entry.card.code]?.handCost?.(g, side, entry.card) ?? 0);
@@ -1085,7 +1109,7 @@ function consumeNextCard(g: ZoneGame, unit: ZoneUnit, when: "before" | "after"):
   const hit: Extract<ZoneMark, { kind: "next_card" }>[] = [];
   for (const m of g.s.marks) {
     if (m.kind !== "next_card" || m.side !== unit.side || m.source === unit.uid) continue;
-    if ((m.what === "zero" || m.what === "boost") !== (when === "before")) continue;
+    if ((m.what === "zero" || m.what === "boost" || m.what === "free") !== (when === "before")) continue;
     if ((m.zone !== null && m.zone !== unit.zone) || (m.turn !== null && m.turn !== g.s.turn) || m.count === 0) continue;
     if (m.count !== null) m.count -= 1;
     hit.push(m);
@@ -1120,7 +1144,7 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
   consumeBoosts(g, unit);
   for (const m of consumeNextCard(g, unit, "before")) {
     if (m.what === "zero") unit.base = 0;
-    else unit.bonus += m.delta;
+    else if (m.what === "boost") unit.bonus += m.delta;
   }
   emit(g, { type: "arrived", unit });
   const e = effectOf(g, unit);

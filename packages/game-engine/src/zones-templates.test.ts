@@ -15,6 +15,7 @@ import {
   isHiddenFrom,
   makeUnit,
   moveUnit,
+  silence,
   resolveZoneTurn,
   returnToHand,
   startZoneTurn,
@@ -210,6 +211,7 @@ describe("the EDITOR's effect templates", () => {
       "arrive_presence",
       "ongoing_play_rule", "arrive_next_card", "arrive_side_change", "arrive_by_presence", "react_returned", "activate_by_turns",
       "ongoing_tokens", "ongoing_hide", "arrive_tokens_per", "arrive_silence_moment", "ongoing_allies", "end_grow", "objective",
+      "react_silenced", "react_hand_added", "ongoing_nullify", "start_eliminate_self", "discard_into_play",
     ];
 
     it("plays whole matches with every choice of their values, bots on both sides", () => {
@@ -973,6 +975,107 @@ describe("the EDITOR's effect templates", () => {
       expect(objective.done(g, "a", card("BEDLAM", 1, 2), null)).toBe(false);
       g.s.sides.b.charge = 3;
       expect(objective.done(g, "a", card("BEDLAM", 1, 2), null)).toBe(true);
+    });
+  });
+
+  describe("the last group: comebacks, nullifying, lost effects, cards into the hand, passed gains, free plays", () => {
+    it("comes back elsewhere, halved or weaker, and may eliminate itself at the start of the turn", () => {
+      const g = game({
+        HONEY: spec("react_eliminated", { mode: "revive_random", amount: 1 }),
+        WEAPON: spec("react_eliminated", { mode: "revive_half", amount: 2 }),
+        SUGAR: spec("react_eliminated", { mode: "hand_weaker", amount: 2 }),
+        FREAK: [spec("start_eliminate_self", { cond: "always" }), spec("react_eliminated", { mode: "revive", amount: 3 })],
+      });
+      startZoneTurn(g);
+      eliminate(g, place(g, "a", 0, card("HONEY", 0, 1)), "b");
+      expect(g.s.units.find((u) => u.code === "HONEY")).toMatchObject({ side: "a", bonus: 1 });
+      eliminate(g, place(g, "a", 1, card("WEAPON", 6, 12)), "b");
+      expect(g.s.units.find((u) => u.code === "WEAPON")).toMatchObject({ base: 12, bonus: -6 });
+      eliminate(g, place(g, "a", 2, card("SUGAR", 2, 2)), "b");
+      expect(g.s.sides.a.hand.find((h) => h.card.code === "SUGAR")).toMatchObject({ costDelta: -1, bonus: -1 });
+      const freak = place(g, "a", 2, card("FREAK", 4, 2));
+      g.fx.FREAK.startTurn!(g, freak);
+      expect(g.s.units).not.toContain(freak);
+      expect(g.s.units.find((u) => u.code === "FREAK")).toMatchObject({ zone: 2, bonus: 3 });
+    });
+
+    it("enters play when discarded, then weakens a card there and draws", () => {
+      const g = game({ POISON: spec("discard_into_play", { amount: 0, weaken: 3, draw: 1 }) });
+      startZoneTurn(g);
+      const foes = [0, 1, 2].map((z) => place(g, "b", z, card(`Y${z}`, 1, 5)));
+      const a = g.s.sides.a;
+      a.hand = [];
+      const poison = addToHand(g, "a", card("POISON", 3, 3))!;
+      discardFromHand(g, "a", poison.hid, "b");
+      const unit = g.s.units.find((u) => u.code === "POISON")!;
+      expect(foes[unit.zone].bonus).toBe(-3);
+      expect(a.hand.length).toBe(1);
+    });
+
+    it("makes the cards of its district count 0", () => {
+      const g = game({ NULL: spec("ongoing_nullify", { who: "foes" }), ALL: spec("ongoing_nullify", { who: "all" }) });
+      startZoneTurn(g);
+      place(g, "a", 1, card("NULL", 6, 0));
+      const ally = place(g, "a", 1, card("X", 1, 4));
+      const foe = place(g, "b", 1, card("Y", 1, 9));
+      let board = computeBoard(g);
+      expect([board.presence.get(ally.uid), board.presence.get(foe.uid)]).toEqual([4, 0]);
+      const all = place(g, "a", 2, card("ALL", 6, 5));
+      const other = place(g, "b", 2, card("Z", 1, 5));
+      board = computeBoard(g);
+      expect([board.presence.get(all.uid), board.presence.get(other.uid), board.totals[2].a, board.totals[2].b]).toEqual([0, 0, 0, 0]);
+    });
+
+    it("reacts to lost effects and to cards entering a hand not from the deck", () => {
+      const g = game({
+        POSS: spec("react_silenced", { who: "ally", mode: "take", amount: 2 }),
+        ON: spec("ongoing_self", { amount: 1, cond: "always" }),
+        PROF: spec("react_hand_added", { who: "foe", amount: 1, limit: "every" }),
+      });
+      startZoneTurn(g);
+      const poss = place(g, "a", 0, card("POSS", 4, 3));
+      const on = place(g, "a", 1, card("ON", 1, 1));
+      silence(g, on, "b");
+      expect(poss.effect).toBe("ON");
+      const prof = place(g, "a", 2, card("PROF", 2, 2));
+      addToHand(g, "b", card("GIFT", 1, 1));
+      expect(prof.bonus).toBe(1);
+      drawCard(g, "b");
+      expect(prof.bonus).toBe(1);
+    });
+
+    it("passes its gains on, and loses its effect when the condition fails", () => {
+      const g = game({
+        LIGHT: spec("react_gained", { who: "self", mode: "pass", amount: 1 }),
+        KAROL: spec("end_grow", { amount: 2, cond: "unspent", otherwise: "silence" }),
+      });
+      startZoneTurn(g);
+      const light = place(g, "a", 0, card("LIGHT", 2, 1));
+      const x = place(g, "a", 1, card("X", 1, 1));
+      const y = place(g, "a", 2, card("Y", 1, 1));
+      changePresence(g, light, 2, null);
+      expect([light.bonus, x.bonus, y.bonus]).toEqual([0, 2, 2]);
+      const karol = place(g, "a", 2, card("KAROL", 2, 2));
+      g.s.sides.a.spent = g.s.sides.a.charge;
+      g.fx.KAROL.endTurn!(g, karol);
+      expect(karol.silenced).toBe(true);
+    });
+
+    it("lets the next card ignore the play rules", () => {
+      const g = game({
+        SPOT: spec("arrive_next_card", { whose: "you", when: "next", where: "all", what: "free", amount: 3 }),
+        LOCK: spec("ongoing_lock", { maxCost: 9 }),
+      });
+      startZoneTurn(g);
+      place(g, "b", 1, card("LOCK", 2, 2));
+      const x = addToHand(g, "a", card("X", 1, 3))!;
+      const y = addToHand(g, "a", card("Y", 1, 3))!;
+      expect(zonePlayCost(g, "a", x.hid, 1)).toBeNull();
+      g.fx.SPOT.arrive!(g, place(g, "a", 0, card("SPOT", 1, 2)));
+      expect(zonePlayCost(g, "a", x.hid, 1)).not.toBeNull();
+      resolveZoneTurn(g, { a: [{ hid: x.hid, zone: 1 }], b: [] });
+      expect(g.s.units.find((u) => u.code === "X")?.zone).toBe(1);
+      expect(zonePlayCost(g, "a", y.hid, 1)).toBeNull();
     });
   });
 
