@@ -1449,6 +1449,112 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "arrive_mark_hand",
+    moment: "arrive",
+    label: "Segna una carta nella mano dell'avversario",
+    params: [
+      choice("mark", "Che segno", [
+        { value: "poison", label: "veleno: perde N Presenza a ogni fine turno" },
+        { value: "doom", label: "se non la gioca entro il turno dopo, viene scartata" },
+        { value: "brand", label: "quando la gioca, questa carta raddoppia la sua Presenza" },
+      ]),
+      choice("which", "Quale", HAND_PICKS),
+      num("amount", "N (per il veleno)", 1, 3, 1),
+    ],
+    text: (p) => {
+      const which = labelOf(HAND_PICKS, s(p, "which"));
+      const mark = s(p, "mark");
+      if (mark === "poison") return `Avvelena ${which} nella mano dell'avversario: perde ${n(p, "amount")} Presenza a ogni fine turno finché resta in mano.`;
+      if (mark === "doom") return `Segna ${which} nella mano dell'avversario: se non la gioca entro il turno dopo, viene scartata.`;
+      return `Segna ${which} nella mano dell'avversario: quando la gioca, questa carta raddoppia la sua Presenza.`;
+    },
+    build: (p) => ({
+      arrive: (g, self) => {
+        const h = pickHandCard(g, otherSide(self.side), s(p, "which"), 9);
+        if (!h) return;
+        const kind = s(p, "mark") as "poison" | "doom" | "brand";
+        h.marks = [...(h.marks ?? []), { kind, source: self.uid, amount: n(p, "amount"), turn: g.s.turn }];
+      },
+      react: (g, self, ev) => {
+        if (s(p, "mark") !== "brand" || ev.type !== "arrived" || ev.unit.memo.brandedBy !== self.uid) return;
+        changePresence(g, self, presenceOf(g, self), self);
+      },
+    }),
+  },
+  {
+    code: "arrive_replace_hand",
+    moment: "arrive",
+    label: "Sostituisce le carte di una mano",
+    params: [
+      choice("whose", "Quale mano", [{ value: "foe", label: "dell'avversario" }, { value: "you", label: "la tua" }]),
+      choice("what", "Con che cosa", DECK_CARDS, "dud"),
+    ],
+    text: (p) => `Ogni carta nella ${s(p, "whose") === "foe" ? "mano dell'avversario" : "tua mano"} diventa ${deckCards(s(p, "what"), 1)}.`,
+    build: (p) => ({
+      arrive: (g, self) => {
+        const side = s(p, "whose") === "foe" ? otherSide(self.side) : self.side;
+        const what = s(p, "what");
+        const own = cardOfUnit(self);
+        for (const h of g.s.sides[side].hand) {
+          const card = what === "copy" ? (own ? copyOf(own) : null) : what === "dud" ? dudCard(g) : randomPoolCard(g);
+          if (!card) continue;
+          h.card = card;
+          h.costDelta = 0;
+          h.bonus = 0;
+          h.marks = undefined;
+        }
+      },
+    }),
+  },
+  {
+    code: "arrive_deck_change",
+    moment: "arrive",
+    label: "Cambia le carte di un mazzo",
+    params: [
+      choice("whose", "Quale mazzo", [{ value: "you", label: "il tuo" }, { value: "foe", label: "dell'avversario" }, { value: "both", label: "entrambi" }]),
+      choice("which", "Quali carte", [{ value: "all", label: "tutte" }, { value: "top", label: "la prima" }, { value: "bottom", label: "l'ultima" }]),
+      choice("what", "Come", [
+        { value: "cost_less", label: "Costo −N (fino a un minimo di 1)" },
+        { value: "cost_more", label: "Costo +N (fino a un massimo di 6)" },
+        { value: "cost_zero", label: "Costo 0" },
+        { value: "presence_more", label: "+N Presenza" },
+        { value: "presence_double", label: "Presenza raddoppiata" },
+      ]),
+      num("amount", "N", 1, 3, 1),
+    ],
+    text: (p) => {
+      const deck = { you: "del tuo mazzo", foe: "del mazzo dell'avversario", both: "di ogni mazzo" }[s(p, "whose")] ?? "";
+      const all = s(p, "which") === "all";
+      const subject = all ? `Le carte ${s(p, "whose") === "both" ? "di entrambi i mazzi" : deck}` : `${s(p, "which") === "top" ? "La prima carta" : "L'ultima carta"} ${deck}`;
+      const a = n(p, "amount");
+      if (s(p, "what") === "presence_double") return `${subject} ${all ? "hanno" : "ha"} la Presenza raddoppiata.`;
+      const what = { cost_less: `Costo −${a} (fino a un minimo di 1)`, cost_more: `Costo +${a} (fino a un massimo di 6)`, cost_zero: "Costo 0", presence_more: `+${a} Presenza` }[s(p, "what")] ?? "";
+      return `${subject} ${all ? "prendono" : "prende"} ${what}.`;
+    },
+    build: (p) => ({
+      arrive: (g, self) => {
+        const a = n(p, "amount");
+        const what = s(p, "what");
+        const change = (c: ZoneCard): ZoneCard => {
+          if (what === "cost_less") return { ...c, cost: Math.max(Math.min(c.cost, 1), c.cost - a) };
+          if (what === "cost_more") return { ...c, cost: Math.max(c.cost, Math.min(6, c.cost + a)) };
+          if (what === "cost_zero") return { ...c, cost: 0 };
+          if (what === "presence_more") return { ...c, presence: c.presence + a };
+          return { ...c, presence: c.presence * 2 };
+        };
+        const whose = s(p, "whose");
+        const sides: Side[] = whose === "you" ? [self.side] : whose === "foe" ? [otherSide(self.side)] : [self.side, otherSide(self.side)];
+        for (const side of sides) {
+          const deck = g.s.sides[side].deck;
+          if (deck.length === 0) continue;
+          const which = s(p, "which");
+          const at = which === "all" ? deck.map((_, i) => i) : [which === "top" ? 0 : deck.length - 1];
+          for (const i of at) deck[i] = change(deck[i]);
+        }
+      },
+    }),
+  },
+  {
     code: "arrive_extend",
     moment: "arrive",
     label: "Allunga la partita",
@@ -1928,6 +2034,34 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         for (const u of targets(g, self, s(p, "target"), () => {}, fitsMax(g, n(p, "max"))).filter(fitsMax(g, n(p, "max")))) eliminate(g, u, self.side);
       },
     }),
+  },
+  {
+    code: "end_absorb_hand",
+    moment: "end_turn",
+    label: "Fonde con sé la carta più economica della mano",
+    params: [],
+    text: () => "A fine turno, in gioco o nella tua mano: fonde con sé la carta di Costo più basso della tua mano e ne prende la Presenza.",
+    build: () => {
+      const cheapest = (g: ZoneGame, side: Side, not: ZoneHandCard | null) => {
+        const hand = g.s.sides[side].hand.filter((h) => h !== not);
+        const low = Math.min(...hand.map((h) => h.card.cost + h.costDelta));
+        return atRandom(g, hand.filter((h) => h.card.cost + h.costDelta === low));
+      };
+      const take = (g: ZoneGame, side: Side, h: ZoneHandCard) => {
+        exileCard(g, side, h.card);
+        return Math.max(0, h.card.presence + h.bonus);
+      };
+      return {
+        endTurn: (g, self) => {
+          const h = cheapest(g, self.side, null);
+          if (h) changePresence(g, self, take(g, self.side, h), self);
+        },
+        handEndTurn: (g, side, entry) => {
+          const h = cheapest(g, side, entry);
+          if (h) entry.bonus += take(g, side, h);
+        },
+      };
+    },
   },
   {
     code: "end_move_self",
@@ -2916,15 +3050,81 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "hand_end_turn",
     moment: "hand",
     label: "Cambia mentre resta in mano",
-    params: [num("cost", "Costo a ogni turno", -3, 3, -1), num("presence", "Presenza a ogni turno", -5, 5, -2)],
+    params: [
+      num("cost", "Costo a ogni turno", -3, 3, -1),
+      num("presence", "Presenza a ogni turno", -5, 5, -2),
+      choice("discard", "Poi", [{ value: "stay", label: "resta in mano" }, { value: "discard", label: "la scarti" }]),
+    ],
     text: (p) => {
       const parts = [n(p, "cost") ? `${signed(n(p, "cost"))} Costo` : "", n(p, "presence") ? `${signed(n(p, "presence"))} Presenza` : ""].filter(Boolean);
+      if (s(p, "discard") === "discard") return `Se a fine turno è ancora nella tua mano${parts.length ? `: ${parts.join(" e ")}, poi` : ","} la scarti.`;
       return `Per ogni turno che resta nella tua mano, a fine turno: ${parts.length ? parts.join(" e ") : "nessun cambio"}.`;
     },
     build: (p) => ({
       handEndTurn: (g, side, entry) => {
         entry.costDelta += n(p, "cost");
         entry.bonus += n(p, "presence");
+        if (s(p, "discard") === "discard") discardFromHand(g, side, entry.hid, side);
+      },
+    }),
+  },
+  {
+    code: "hand_end_copy",
+    moment: "hand",
+    label: "In mano copia una carta avversaria",
+    params: [],
+    text: () => "Se a fine turno è nella tua mano, diventa una copia di una carta avversaria a caso in gioco (Presenza ed effetto), ma tiene il suo Costo.",
+    build: () => ({
+      handEndTurn: (g, side, entry) => {
+        const foe = atRandom(g, unitsOf(g, otherSide(side)).filter((u) => u.code !== null));
+        const card = foe && cardOfUnit(foe);
+        if (!card) return;
+        entry.card = { ...copyOf(card), cost: entry.card.cost };
+        entry.bonus = 0;
+      },
+    }),
+  },
+  {
+    code: "hand_react",
+    moment: "hand",
+    label: "Reagisce mentre è in mano",
+    params: [
+      choice("when", "Quando", [{ value: "discard", label: "viene scartata un'altra carta (di chiunque)" }, { value: "foe_draw", label: "l'avversario pesca" }, { value: "you_draw", label: "peschi un'altra carta" }]),
+      choice("what", "Cosa fa", [
+        { value: "discard_self", label: "si scarta anche lei" },
+        { value: "swap_deck", label: "si scambia con una carta a caso del tuo mazzo" },
+        { value: "grow", label: "prende +N Presenza" },
+        { value: "cheaper", label: "costa N in meno" },
+      ]),
+      num("amount", "N", 1, 3, 1),
+    ],
+    text: (p) => {
+      const a = n(p, "amount");
+      const when = { discard: "viene scartata un'altra carta", foe_draw: "l'avversario pesca", you_draw: "peschi un'altra carta" }[s(p, "when")] ?? "";
+      const what = { discard_self: "si scarta anche lei", swap_deck: "si scambia con una carta a caso del tuo mazzo", grow: `prende +${a} Presenza`, cheaper: `costa ${a} in meno` }[s(p, "what")] ?? "";
+      return `Mentre è nella tua mano, ogni volta che ${when}: ${what}.`;
+    },
+    build: (p) => ({
+      handReact: (g, side, entry, ev) => {
+        const when = s(p, "when");
+        const hit =
+          when === "discard" ? ev.type === "discarded" && ev.card !== entry.card
+          : when === "foe_draw" ? ev.type === "drawn" && ev.side !== side
+          : ev.type === "drawn" && ev.side === side && ev.card !== entry.card;
+        if (!hit) return;
+        const what = s(p, "what");
+        const st = g.s.sides[side];
+        if (what === "discard_self") discardFromHand(g, side, entry.hid, side);
+        else if (what === "grow") entry.bonus += n(p, "amount");
+        else if (what === "cheaper") entry.costDelta -= n(p, "amount");
+        else if (st.deck.length > 0) {
+          const i = Math.floor(g.rng() * st.deck.length);
+          const card = st.deck[i];
+          st.deck[i] = entry.card;
+          entry.card = card;
+          entry.costDelta = 0;
+          entry.bonus = 0;
+        }
       },
     }),
   },
@@ -2990,6 +3190,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "foe_discard", label: "l'avversario scarta N carte a caso" },
         { value: "discard_random", label: "si scarta insieme a una carta a caso della tua mano" },
         { value: "reshuffle", label: "la prima volta torna nel mazzo e peschi un'altra carta" },
+        { value: "become_deck", label: "diventa una copia di una carta a caso del tuo mazzo, con il suo Costo e la sua Presenza" },
       ]),
       num("amount", "N", 1, 3, 1),
     ],
@@ -3003,6 +3204,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
           foe_discard: `l'avversario scarta ${a === 1 ? "una carta" : `${a} carte`} a caso`,
           discard_random: "si scarta insieme a una carta a caso della tua mano",
           reshuffle: "la prima volta, torna nel tuo mazzo in un punto a caso e peschi un'altra carta",
+          become_deck: "diventa una copia di una carta a caso del tuo mazzo, ma tiene il suo Costo e la sua Presenza",
         }[s(p, "mode")] ?? "";
       return `Quando la peschi: ${what}.`;
     },
@@ -3024,6 +3226,9 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
           if (!discardFromHand(g, side, entry.hid, side)) return;
           const other = atRandom(g, st.hand);
           if (other) discardFromHand(g, side, other.hid, side);
+        } else if (mode === "become_deck") {
+          const pick = atRandom(g, st.deck);
+          if (pick) entry.card = { ...copyOf(pick), cost: entry.card.cost, presence: entry.card.presence };
         } else {
           const key = `drawn_${entry.card.code}`;
           st.once ??= [];
@@ -3320,6 +3525,8 @@ export function mergeZoneEffects(parts: ZoneEffect[]): ZoneEffect {
   if (hides.length) out.hides = (g, self, unit) => hides.some((p) => p.hides!(g, self, unit));
   const zoneScale = all("zoneScale");
   if (zoneScale.length) out.zoneScale = (g, self, scale) => zoneScale.forEach((p) => p.zoneScale!(g, self, scale));
+  const handReact = all("handReact");
+  if (handReact.length) out.handReact = (g, side, entry, event) => handReact.forEach((p) => p.handReact!(g, side, entry, event));
   const handEndTurn = all("handEndTurn");
   if (handEndTurn.length) out.handEndTurn = (g, side, entry) => handEndTurn.forEach((p) => p.handEndTurn!(g, side, entry));
   const forfeit = parts.find((p) => p.forfeit)?.forfeit;

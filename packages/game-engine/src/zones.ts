@@ -66,6 +66,13 @@ export type ZoneUnit = {
   memo: Record<string, number>;
 };
 
+/**
+ * A mark on a card in a hand, left by the unit `source` on `turn`. «poison»: −`amount` Presenza at
+ * every end of turn while in the hand (Death Dealer); «doom»: discarded at the end of a later turn
+ * if still in the hand (Hardball); «brand»: when played, its unit keeps `memo.brandedBy` (Brand).
+ */
+export type ZoneHandMark = { kind: "poison" | "doom" | "brand"; source: number; amount: number; turn: number };
+
 export type ZoneHandCard = {
   hid: number;
   card: ZoneCard;
@@ -75,6 +82,8 @@ export type ZoneHandCard = {
   bonus: number;
   /** The turn it was drawn in (missing: it came another way); its unit keeps it in `memo.drawnTurn`. */
   drawnTurn?: number;
+  /** Marks another card left on it (ZoneHandMark). */
+  marks?: ZoneHandMark[];
 };
 
 /** A temporary or lasting rule left by an effect that has already acted. */
@@ -261,6 +270,8 @@ export type ZoneEffect = {
   wrapsDistricts?: boolean;
   /** «In mano», at the end of every turn it stays in its owner's hand (Toxin, Husk). */
   handEndTurn?: (g: ZoneGame, side: Side, entry: ZoneHandCard) => void;
+  /** «Mentre è nella tua mano»: hears every event, like `react` for the units in play (Nyx, Luna). */
+  handReact?: (g: ZoneGame, side: Side, entry: ZoneHandCard, event: ZoneEvent) => void;
   /** «In mano»: how this card's own Costo changes while it is in its owner's hand (CSV: Khonshu, Husk). */
   handCost?: (g: ZoneGame, side: Side, card: ZoneCard) => number;
   /** Who takes a tied district (null: nobody's rule). */
@@ -683,6 +694,13 @@ export function emit(g: ZoneGame, event: ZoneEvent, extra: ZoneUnit[] = []): voi
     if (isInPlay(g, u) && g.s.districts[u.zone].silenced) continue;
     const react = e.react;
     acting(g, u, () => react(g, u, event));
+  }
+  for (const side of SIDES) {
+    const hand = g.s.sides[side].hand;
+    for (const h of [...hand]) {
+      const handReact = g.fx[h.card.code]?.handReact;
+      if (handReact && hand.includes(h)) handReact(g, side, h, event);
+    }
   }
 }
 
@@ -1208,6 +1226,8 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
   const unit = makeUnit(g, side, play.zone, entry.card);
   unit.bonus = entry.bonus;
   if (entry.drawnTurn !== undefined) unit.memo.drawnTurn = entry.drawnTurn;
+  const brand = entry.marks?.find((m) => m.kind === "brand");
+  if (brand) unit.memo.brandedBy = brand.source;
   g.s.units.push(unit);
   log(g, `${side}: ${unit.name} nel quartiere ${play.zone + 1}`, unit.uid);
   const marks = consumeSilenceMarks(g, unit);
@@ -1263,7 +1283,12 @@ export function resolveZoneTurn(g: ZoneGame, plays: Record<Side, ZonePlay[]>, ac
     if (endTurn) acting(g, u, () => endTurn(g, u));
   }
   for (const side of SIDES) {
-    for (const h of [...g.s.sides[side].hand]) g.fx[h.card.code]?.handEndTurn?.(g, side, h);
+    const st = g.s.sides[side];
+    for (const h of [...st.hand]) if (st.hand.includes(h)) g.fx[h.card.code]?.handEndTurn?.(g, side, h);
+    for (const h of [...st.hand]) {
+      for (const m of h.marks ?? []) if (m.kind === "poison") h.bonus -= m.amount;
+      if (h.marks?.some((m) => m.kind === "doom" && m.turn < g.s.turn)) discardFromHand(g, side, h.hid, otherSide(side));
+    }
   }
   checkObjectives(g);
   if (isZoneGameOver(g)) {

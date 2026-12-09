@@ -213,8 +213,10 @@ describe("the EDITOR's effect templates", () => {
       "ongoing_play_rule", "arrive_next_card", "arrive_side_change", "arrive_by_presence", "react_returned", "activate_by_turns",
       "ongoing_tokens", "ongoing_hide", "arrive_tokens_per", "arrive_silence_moment", "ongoing_allies", "end_grow", "objective",
       "react_silenced", "react_hand_added", "ongoing_nullify", "start_eliminate_self", "discard_into_play",
-      "hand_cost_if", "hand_end_turn", "ongoing_zone_scale", "ongoing_forfeit", "ongoing_wrap", "discard_rotate",
+      "hand_cost_if", "ongoing_zone_scale", "ongoing_forfeit", "ongoing_wrap", "discard_rotate",
       "arrive_trigger_activations", "react_shuffled",
+      "hand_end_turn", "hand_end_copy", "hand_react", "drawn_effect", "end_absorb_hand", "arrive_mark_hand", "arrive_replace_hand",
+      "arrive_deck_change",
     ];
 
     // One test per template: each plays a whole match for every choice of its values, bots on both sides.
@@ -1196,6 +1198,113 @@ describe("the EDITOR's effect templates", () => {
       expect([brit.bonus, foe.bonus]).toEqual([2, -1]);
       g.fx.CYCLE.arrive!(g, place(g, "b", 0, card("CYCLE", 1, 1)));
       expect([brit.bonus, foe.bonus]).toEqual([4, -1]);
+    });
+  });
+
+  describe("effects on the cards in a hand and in a deck", () => {
+    it("poisons, dooms and brands cards in the opponent's hand", () => {
+      const g = game({
+        DEALER: spec("arrive_mark_hand", { mark: "poison", which: "strongest", amount: 1 }),
+        HARD: spec("arrive_mark_hand", { mark: "doom", which: "priciest", amount: 1 }),
+        BRAND: spec("arrive_mark_hand", { mark: "brand", which: "random", amount: 1 }),
+      });
+      startZoneTurn(g);
+      const b = g.s.sides.b;
+      b.hand = [];
+      const strong = addToHand(g, "b", card("S", 1, 9))!;
+      const pricey = addToHand(g, "b", card("P", 6, 1))!;
+      g.fx.DEALER.arrive!(g, place(g, "a", 0, card("DEALER", 3, 2)));
+      g.fx.HARD.arrive!(g, place(g, "a", 1, card("HARD", 2, 0)));
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(strong.bonus).toBe(-1);
+      expect(b.hand).toContain(pricey);
+      startZoneTurn(g);
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(strong.bonus).toBe(-2);
+      expect(b.hand).not.toContain(pricey);
+      b.hand = [];
+      const target = addToHand(g, "b", card("T", 1, 2))!;
+      const brand = place(g, "a", 2, card("BRAND", 2, 3));
+      g.fx.BRAND.arrive!(g, brand);
+      startZoneTurn(g);
+      g.s.sides.b.charge = 9;
+      resolveZoneTurn(g, { a: [], b: [{ hid: target.hid, zone: 2 }] });
+      expect(brand.bonus).toBeGreaterThanOrEqual(3);
+    });
+
+    it("replaces a hand, and changes the cards of a deck", () => {
+      const g = game({
+        ASMO: spec("arrive_replace_hand", { whose: "foe", what: "dud" }),
+        ZEMO: spec("arrive_deck_change", { whose: "foe", which: "all", what: "cost_less", amount: 1 }),
+        GRAV: spec("arrive_deck_change", { whose: "you", which: "bottom", what: "cost_zero", amount: 1 }),
+        STAR: spec("arrive_deck_change", { whose: "you", which: "top", what: "presence_double", amount: 1 }),
+      });
+      startZoneTurn(g);
+      g.fx.ASMO.arrive!(g, place(g, "a", 0, card("ASMO", 4, 5)));
+      for (const h of g.s.sides.b.hand) expect(h.card.presence).toBe(0);
+      const costs = g.s.sides.b.deck.map((c) => c.cost);
+      g.fx.ZEMO.arrive!(g, place(g, "a", 1, card("ZEMO", 4, 10)));
+      expect(g.s.sides.b.deck.map((c) => c.cost)).toEqual(costs.map((c) => Math.max(Math.min(c, 1), c - 1)));
+      const deck = g.s.sides.a.deck;
+      const top = deck[0].presence;
+      g.fx.GRAV.arrive!(g, place(g, "a", 2, card("GRAV", 3, 0)));
+      g.fx.STAR.arrive!(g, place(g, "a", 2, card("STAR", 5, 6)));
+      expect([deck[deck.length - 1].cost, deck[0].presence]).toEqual([0, 2 * top]);
+    });
+
+    it("acts from the hand: discards itself, swaps, copies, absorbs", () => {
+      const g = game({
+        NYX: spec("hand_react", { when: "discard", what: "discard_self", amount: 1 }),
+        LUNA: spec("hand_react", { when: "foe_draw", what: "swap_deck", amount: 1 }),
+        FORGET: spec("hand_end_turn", { cost: 0, presence: 0, discard: "discard" }),
+        CHAM: spec("hand_end_copy", {}),
+        DORM: spec("end_absorb_hand", {}),
+      });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      a.hand = [];
+      addToHand(g, "a", card("NYX", 4, 7));
+      const other = addToHand(g, "a", card("X", 1, 1))!;
+      discardFromHand(g, "a", other.hid, "b");
+      expect(a.hand.length).toBe(0);
+      const luna = addToHand(g, "a", card("LUNA", 0, 1))!;
+      drawCard(g, "b");
+      expect(luna.card.code).not.toBe("LUNA");
+      expect(a.deck.some((c) => c.code === "LUNA")).toBe(true);
+      a.hand = [];
+      const forget = addToHand(g, "a", card("FORGET", 2, 6))!;
+      const cham = addToHand(g, "a", card("CHAM", 3, 0))!;
+      place(g, "b", 0, card("FOE", 2, 7));
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(a.hand).not.toContain(forget);
+      expect([cham.card.code, cham.card.cost, cham.card.presence]).toEqual(["FOE", 3, 7]);
+    });
+
+    it("absorbs the cheapest card of the hand, from the hand or from play", () => {
+      const g = game({ DORM: spec("end_absorb_hand", {}) });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      a.hand = [];
+      const dorm = addToHand(g, "a", card("DORM", 6, 0))!;
+      addToHand(g, "a", card("X", 1, 4));
+      addToHand(g, "a", card("Y", 2, 9));
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(dorm.bonus).toBe(4);
+      expect(a.hand.map((h) => h.card.code)).toEqual(["DORM", "Y"]);
+      const unit = place(g, "a", 0, card("DORM", 6, 0));
+      g.fx.DORM.endTurn!(g, unit);
+      expect(unit.bonus).toBe(9);
+      expect(a.exiled.map((c) => c.code)).toEqual(["X", "Y"]);
+    });
+
+    it("becomes another card of the deck when drawn", () => {
+      const g = game({ CHAM: spec("drawn_effect", { mode: "become_deck", amount: 1 }) });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      a.deck.unshift(card("CHAM", 3, 5));
+      const entry = drawCard(g, "a")!;
+      expect(entry.card.code).not.toBe("CHAM");
+      expect([entry.card.cost, entry.card.presence]).toEqual([3, 5]);
     });
   });
 
