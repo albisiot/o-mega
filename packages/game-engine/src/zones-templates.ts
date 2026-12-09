@@ -31,6 +31,7 @@ import {
   exileCard,
   extendZoneMatch,
   freeSlots,
+  hasFamily,
   leadsOnBase,
   moveUnit,
   presenceOf,
@@ -1222,6 +1223,119 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "arrive_next_card",
+    moment: "arrive",
+    label: "Cambia la prossima carta (o il prossimo turno)",
+    params: [
+      choice("whose", "Di chi", [{ value: "you", label: "tue" }, { value: "foe", label: "dell'avversario" }]),
+      choice("when", "Quali", [{ value: "next", label: "la prossima carta giocata" }, { value: "next_turn", label: "tutte le carte giocate nel prossimo turno" }]),
+      choice("where", "Dove", [{ value: "here", label: "in questo quartiere" }, { value: "all", label: "ovunque" }]),
+      choice("what", "Cosa le succede", [
+        { value: "boost", label: "+N (o −N) Presenza" },
+        { value: "zero", label: "la sua Presenza scritta diventa 0" },
+        { value: "eliminate", label: "viene eliminata dopo il suo arrivo" },
+        { value: "bounce", label: "torna in mano dopo il suo arrivo e lascia una pedina da 0" },
+      ]),
+      num("amount", "N (per +N o −N)", -5, 5, 3),
+    ],
+    text: (p) => {
+      const many = s(p, "when") === "next_turn";
+      const you = s(p, "whose") === "you";
+      const here = s(p, "where") === "here" ? " in questo quartiere" : "";
+      const who = many ? `Le carte che ${you ? "giochi" : "l'avversario gioca"}${here} nel prossimo turno` : `La prossima carta che ${you ? "giochi" : "l'avversario gioca"}${here}`;
+      const a = n(p, "amount");
+      const what = many
+        ? { boost: `prendono ${signed(a)} Presenza`, zero: "hanno Presenza scritta 0", eliminate: "vengono eliminate dopo il loro arrivo", bounce: "tornano in mano dopo il loro arrivo e lasciano ciascuna una pedina con 0 Presenza" }[s(p, "what")]
+        : { boost: `prende ${signed(a)} Presenza`, zero: "ha Presenza scritta 0", eliminate: "viene eliminata dopo il suo arrivo", bounce: "torna in mano dopo il suo arrivo e lascia al suo posto una pedina con 0 Presenza" }[s(p, "what")];
+      return `${who} ${what ?? ""}.`;
+    },
+    build: (p) => ({
+      arrive: (g, self) => {
+        const many = s(p, "when") === "next_turn";
+        addMark(g, {
+          kind: "next_card",
+          side: s(p, "whose") === "you" ? self.side : otherSide(self.side),
+          zone: s(p, "where") === "here" ? self.zone : null,
+          turn: many ? g.s.turn + 1 : null,
+          count: many ? null : 1,
+          what: s(p, "what") as "boost" | "zero" | "eliminate" | "bounce",
+          delta: n(p, "amount"),
+          source: self.uid,
+        });
+      },
+    }),
+  },
+  {
+    code: "arrive_side_change",
+    moment: "arrive",
+    label: "Cambia di lato carte (anche sé stessa)",
+    params: [
+      choice("mode", "Cosa fa", [
+        { value: "give_cost", label: "le tue carte di Costo N passano all'avversario" },
+        { value: "self_purge", label: "passa all'avversario ed elimina qui le carte più deboli di lei" },
+        { value: "weaken_take", label: "l'ultima carta giocata dall'avversario perde N; se arriva a 0 passa a te" },
+      ]),
+      num("cost", "N (il Costo)", 0, 9, 1),
+      AMOUNT(4, 8),
+    ],
+    text: (p) => {
+      const mode = s(p, "mode");
+      if (mode === "give_cost") return `Tutte le tue carte in gioco di Costo ${n(p, "cost")} passano dalla parte dell'avversario, dove c'è posto.`;
+      if (mode === "self_purge") return "Passa dalla parte dell'avversario, se c'è posto, ed elimina le carte di questo quartiere con meno Presenza di lei.";
+      return `L'ultima carta giocata dall'avversario perde ${n(p, "amount")} Presenza; se arriva a 0 o meno, passa dalla tua parte, se c'è posto.`;
+    },
+    build: (p) => ({
+      arrive: (g, self) => {
+        const mode = s(p, "mode");
+        if (mode === "give_cost") {
+          for (const u of unitsOf(g, self.side).filter((x) => x.code !== null && x.cost === n(p, "cost"))) changeSide(g, u, self.side);
+        } else if (mode === "self_purge") {
+          changeSide(g, self, self.side);
+          const mine = presenceOf(g, self);
+          for (const u of unitsIn(g, self.zone).filter((x) => x !== self && presenceOf(g, x) < mine)) eliminate(g, u, self.side);
+        } else {
+          const last = unitsOf(g, otherSide(self.side))
+            .filter((u) => u.code !== null)
+            .sort((x, y) => y.order - x.order)[0];
+          if (!last) return;
+          changePresence(g, last, -n(p, "amount"), self);
+          if (presenceOf(g, last) <= 0) changeSide(g, last, self.side);
+        }
+      },
+    }),
+  },
+  {
+    code: "arrive_by_presence",
+    moment: "arrive",
+    label: "Usa la sua Presenza come numero",
+    params: [
+      choice("mode", "Cosa fa", [
+        { value: "weaken", label: "una carta avversaria perde tanta Presenza quanta ne ha questa" },
+        { value: "level_here", label: "porta le altre tue carte qui alla sua Presenza" },
+        { value: "level_family", label: "porta le altre tue carte della sua famiglia alla sua Presenza" },
+      ]),
+      choice("target", "Quale carta avversaria", FOE_ONE, "foe_random_here"),
+    ],
+    text: (p) => {
+      const mode = s(p, "mode");
+      if (mode === "weaken") return `${capitalized(labelOf(FOE_ONE, s(p, "target")))}${s(p, "target") === "foe_chosen_here" ? "," : ""} perde tanta Presenza quanta ne ha questa carta.`;
+      return `Le altre tue carte ${mode === "level_here" ? "in questo quartiere" : "in gioco della sua famiglia"} con meno Presenza di questa salgono alla sua Presenza.`;
+    },
+    build: (p) => ({
+      arrive: (g, self) => {
+        const mine = Math.max(0, presenceOf(g, self));
+        const mode = s(p, "mode");
+        if (mode === "weaken") {
+          for (const u of targets(g, self, s(p, "target"), (copy, t) => void changePresence(copy, t, -mine, self))) changePresence(g, u, -mine, self);
+          return;
+        }
+        const pool = mode === "level_here" ? allies(g, self, true) : allies(g, self, false).filter((u) => self.family !== null && hasFamily(u, self.family));
+        const deltas = pool.map((u) => [u, mine - presenceOf(g, u)] as const).filter(([, d]) => d > 0);
+        for (const [u, d] of deltas) changePresence(g, u, d, self);
+      },
+    }),
+  },
+  {
     code: "arrive_extend",
     moment: "arrive",
     label: "Allunga la partita",
@@ -1380,6 +1494,43 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     text: (p) => (n(p, "maxCost") >= 9 ? "L'avversario non può giocare carte in questo quartiere." : `L'avversario non può giocare carte di Costo ${n(p, "maxCost")} o meno in questo quartiere.`),
     build: (p) => ({
       playRule: (_g, self, side, zone, card) => (side !== self.side && zone === self.zone && card.cost <= n(p, "maxCost") ? { blocked: true } : null),
+    }),
+  },
+  {
+    code: "ongoing_play_rule",
+    moment: "ongoing",
+    label: "Limita le giocate",
+    params: [
+      choice("rule", "Quale regola", [
+        { value: "max_here", label: "chi ha già N carte qui non ne gioca altre qui" },
+        { value: "changed_cost", label: "nessuno gioca qui carte con il Costo cambiato" },
+        { value: "turn_cost", label: "giochi solo carte con Costo pari al numero del turno" },
+        { value: "foe_turn_cost", label: "l'avversario gioca qui solo carte con Costo pari al numero del turno" },
+      ]),
+      num("count", "N (le carte)", 1, 4, 3),
+    ],
+    text: (p) => {
+      const c = n(p, "count");
+      return (
+        {
+          max_here: `Chi ha già ${c === 1 ? "una carta" : `${c} carte`} dalla sua parte in questo quartiere non può giocarne altre qui.`,
+          changed_cost: "Nessuno può giocare in questo quartiere carte con il Costo cambiato.",
+          turn_cost: "Puoi giocare solo carte con Costo pari al numero del turno.",
+          foe_turn_cost: "L'avversario può giocare in questo quartiere solo carte con Costo pari al numero del turno.",
+        }[s(p, "rule")] ?? ""
+      );
+    },
+    build: (p) => ({
+      playRule: (g, self, side, zone, card) => {
+        const rule = s(p, "rule");
+        if (rule === "turn_cost") return side === self.side && card.cost !== g.s.turn ? { blocked: true } : null;
+        if (zone !== self.zone) return null;
+        if (rule === "max_here") return unitsIn(g, zone, side).length >= n(p, "count") ? { blocked: true } : null;
+        if (rule === "foe_turn_cost") return side !== self.side && card.cost !== g.s.turn ? { blocked: true } : null;
+        const entry = g.s.sides[side].hand.find((h) => h.card === card);
+        const changed = !!entry && (entry.costDelta !== 0 || (g.fx[card.code]?.handCost?.(g, side, card) ?? 0) !== 0);
+        return changed ? { blocked: true } : null;
+      },
     }),
   },
   {
@@ -1866,6 +2017,53 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "react_returned",
+    moment: "react",
+    label: "Quando una carta torna in mano",
+    params: [
+      choice("who", "Quale", [{ value: "self", label: "questa carta" }, { value: "ally", label: "una tua carta (anche questa)" }]),
+      choice("mode", "Cosa succede", [
+        { value: "draw", label: "peschi una carta" },
+        { value: "boost_card", label: "la carta tornata prende +N Presenza (per quando la rigiochi)" },
+        { value: "cheaper", label: "la carta tornata costa N in meno" },
+        { value: "weaken_here", label: "una carta avversaria a caso in questo quartiere perde N" },
+      ]),
+      AMOUNT(2, 5),
+    ],
+    text: (p) => {
+      const a = n(p, "amount");
+      const self = s(p, "who") === "self";
+      const what =
+        {
+          draw: "pesca una carta",
+          boost_card: `${self ? "quando la rigiochi ha" : "quella carta prende"} +${a} Presenza`,
+          cheaper: `${self ? "costa" : "quella carta costa"} ${a} in meno`,
+          weaken_here: `una carta avversaria a caso in questo quartiere perde ${a} Presenza`,
+        }[s(p, "mode")] ?? "";
+      return `Quando ${self ? "torna" : "una tua carta torna"} nella tua mano: ${what}.`;
+    },
+    build: (p) => ({
+      react: (g, self, ev) => {
+        if (ev.type !== "returned" || ev.unit.side !== self.side) return;
+        if (s(p, "who") === "self" && ev.unit !== self) return;
+        const mode = s(p, "mode");
+        const a = n(p, "amount");
+        const entry = g.s.sides[self.side].hand.find((h) => h.hid === ev.hid);
+        if (mode === "draw") drawCard(g, self.side);
+        else if (mode === "boost_card") {
+          if (entry) entry.bonus += a;
+        } else if (mode === "cheaper") {
+          if (entry) entry.costDelta -= a;
+        } else {
+          // Its district: where the returned card was, if it is this one (no longer in play).
+          const zone = ev.unit === self ? ev.unit.zone : self.zone;
+          const foe = atRandom(g, unitsIn(g, zone, otherSide(self.side)));
+          if (foe) changePresence(g, foe, -a, self);
+        }
+      },
+    }),
+  },
+  {
     code: "react_moved",
     moment: "react",
     label: "Quando viene spostata",
@@ -2077,6 +2275,38 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     build: (p) => ({
       activate: (g, self) => {
         for (const u of targets(g, self, s(p, "target"), (copy, t) => void changePresence(copy, t, n(p, "amount"), t))) changePresence(g, u, n(p, "amount"), self);
+      },
+    }),
+  },
+  {
+    code: "activate_by_turns",
+    moment: "activate",
+    label: "Conta i turni in gioco",
+    params: [
+      choice("mode", "Cosa fa", [
+        { value: "weaken", label: "N carte avversarie a caso perdono N Presenza" },
+        { value: "grow", label: "questa carta prende +N Presenza" },
+        { value: "draw", label: "peschi N carte" },
+      ]),
+    ],
+    text: (p) => {
+      const what = { weaken: "N carte avversarie a caso perdono N Presenza", grow: "+N Presenza", draw: "pesca N carte" }[s(p, "mode")] ?? "";
+      return `Attivazione: ${what}, dove N è il numero di turni da cui questa carta è in gioco.`;
+    },
+    build: (p) => ({
+      activate: (g, self) => {
+        const turns = Math.max(0, g.s.turn - self.turn);
+        const mode = s(p, "mode");
+        if (mode === "grow") changePresence(g, self, turns, self);
+        else if (mode === "draw") for (let i = 0; i < turns; i++) drawCard(g, self.side);
+        else {
+          const pool = [...unitsOf(g, otherSide(self.side))];
+          for (let i = 0; i < turns && pool.length > 0; i++) {
+            const u = atRandom(g, pool)!;
+            pool.splice(pool.indexOf(u), 1);
+            changePresence(g, u, -turns, self);
+          }
+        }
       },
     }),
   },

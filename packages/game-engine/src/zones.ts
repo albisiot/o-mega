@@ -87,7 +87,14 @@ export type ZoneMark =
   /** `side` sees every card the other side draws (Brusio). */
   | { kind: "watch_draws"; side: Side }
   /** `side` reveals first on `turn` (null: every turn), whoever leads. */
-  | { kind: "reveal_first"; side: Side; turn: number | null };
+  | { kind: "reveal_first"; side: Side; turn: number | null }
+  /**
+   * The next card(s) `side` plays (in `zone`, null: anywhere): `count` of them (null: every one), on
+   * `turn` only (null: from now on). «zero»: Presenza written 0; «boost»: `delta` more; «eliminate»
+   * or «bounce» (back to the hand, a 0 token in its place): after its arrival. `source`: the unit
+   * that left it, which it never hits.
+   */
+  | { kind: "next_card"; side: Side; zone: number | null; turn: number | null; count: number | null; what: "zero" | "boost" | "eliminate" | "bounce"; delta: number; source: number };
 
 /**
  * Something a side has seen thanks to an effect, kept for the player's screen (the bots do not
@@ -160,7 +167,8 @@ export type ZoneEvent =
   | { type: "moved"; unit: ZoneUnit; from: number; to: number; by: Side | null }
   /** A unit left its district: moved, eliminated or back in hand. */
   | { type: "left"; unit: ZoneUnit; from: number }
-  | { type: "returned"; unit: ZoneUnit }
+  /** A unit went back to its owner's hand (`hid`: its card there, missing for a token). */
+  | { type: "returned"; unit: ZoneUnit; hid?: number }
   /** A unit lost Presenza for good because of `source`. */
   | { type: "lost"; unit: ZoneUnit; amount: number; source: ZoneUnit | null }
   /** A unit gained Presenza for good because of `source` (not the «Sempre» contributions). */
@@ -680,10 +688,11 @@ export function returnToHand(g: ZoneGame, target: ZoneUnit, costDelta = 0, bonus
   const card = cardOfUnit(target);
   if (card && g.s.sides[target.side].hand.length >= g.s.rules.handLimit) return false;
   const zone = target.zone;
+  const wasActive = isActive(g, target);
   removeUnit(g, target);
-  if (card) addToHand(g, target.side, card, costDelta, bonus);
+  const entry = card ? addToHand(g, target.side, card, costDelta, bonus) : null;
   emit(g, { type: "left", unit: target, from: zone });
-  emit(g, { type: "returned", unit: target });
+  emit(g, { type: "returned", unit: target, ...(entry ? { hid: entry.hid } : {}) }, wasActive ? [target] : []);
   return true;
 }
 
@@ -1071,6 +1080,19 @@ function consumeSilenceMarks(g: ZoneGame, unit: ZoneUnit): { silenced: boolean; 
   return { silenced, arriveBlocked };
 }
 
+/** The «next card» marks that hit `unit` now, `when` before or after its arrival (each used once). */
+function consumeNextCard(g: ZoneGame, unit: ZoneUnit, when: "before" | "after"): Extract<ZoneMark, { kind: "next_card" }>[] {
+  const hit: Extract<ZoneMark, { kind: "next_card" }>[] = [];
+  for (const m of g.s.marks) {
+    if (m.kind !== "next_card" || m.side !== unit.side || m.source === unit.uid) continue;
+    if ((m.what === "zero" || m.what === "boost") !== (when === "before")) continue;
+    if ((m.zone !== null && m.zone !== unit.zone) || (m.turn !== null && m.turn !== g.s.turn) || m.count === 0) continue;
+    if (m.count !== null) m.count -= 1;
+    hit.push(m);
+  }
+  return hit;
+}
+
 function consumeBoosts(g: ZoneGame, unit: ZoneUnit): void {
   for (const m of g.s.marks) {
     if (m.kind !== "next_boost" || m.side !== unit.side || m.delta === 0) continue;
@@ -1096,6 +1118,10 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
   const marks = consumeSilenceMarks(g, unit);
   if (marks.silenced) unit.silenced = true;
   consumeBoosts(g, unit);
+  for (const m of consumeNextCard(g, unit, "before")) {
+    if (m.what === "zero") unit.base = 0;
+    else unit.bonus += m.delta;
+  }
   emit(g, { type: "arrived", unit });
   const e = effectOf(g, unit);
   if (e?.arrive && !marks.arriveBlocked && isInPlay(g, unit)) {
@@ -1103,6 +1129,14 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
     acting(g, unit, () => arrive(g, unit));
     st.lastArrivalEffect = unit.effect;
     emit(g, { type: "arrive_effect", unit });
+  }
+  for (const m of consumeNextCard(g, unit, "after")) {
+    if (!isInPlay(g, unit)) break;
+    if (m.what === "eliminate") eliminate(g, unit, null);
+    else {
+      const zone = unit.zone;
+      if (returnToHand(g, unit)) addToken(g, side, zone, "Esca", 0);
+    }
   }
   return unit;
 }

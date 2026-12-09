@@ -14,6 +14,7 @@ import {
   makeUnit,
   moveUnit,
   resolveZoneTurn,
+  returnToHand,
   startZoneTurn,
   zoneActivationCost,
   zonePlayCost,
@@ -205,6 +206,7 @@ describe("the EDITOR's effect templates", () => {
       "react_eliminated", "react_ally_eliminated",
       "end_unspent", "react_gained", "react_drawn", "arrive_boost_changed", "hand_play_limit", "drawn_effect", "game_end_effect",
       "arrive_presence",
+      "ongoing_play_rule", "arrive_next_card", "arrive_side_change", "arrive_by_presence", "react_returned", "activate_by_turns",
     ];
 
     it("plays whole matches with every choice of their values, bots on both sides", () => {
@@ -760,6 +762,136 @@ describe("the EDITOR's effect templates", () => {
       const long = drawCard(g, "a")!;
       resolveZoneTurn(g, { a: [{ hid: long.hid, zone: 1 }], b: [] });
       expect(g.s.units.find((u) => u.code === "LONG")?.bonus).toBe(2);
+    });
+  });
+
+  describe("play rules, the next card, returns to the hand, sides and amounts from Presenza", () => {
+    it("limits the plays in its district or on its side", () => {
+      const g = game({
+        ZEMO: spec("ongoing_play_rule", { rule: "max_here", count: 2 }),
+        MINUTE: spec("ongoing_play_rule", { rule: "changed_cost", count: 3 }),
+      });
+      startZoneTurn(g);
+      place(g, "a", 1, card("ZEMO", 1, 1));
+      place(g, "a", 1, card("X", 1, 1));
+      place(g, "a", 2, card("MINUTE", 1, 1));
+      const plain = addToHand(g, "a", card("P", 1, 1))!;
+      const cheap = addToHand(g, "a", card("C", 2, 1), -1)!;
+      const foe = addToHand(g, "b", card("F", 1, 1))!;
+      expect(g.s.districts.map((_, z) => zonePlayCost(g, "a", plain.hid, z) !== null)).toEqual([true, false, true]);
+      expect(zonePlayCost(g, "b", foe.hid, 1)).not.toBeNull();
+      expect(g.s.districts.map((_, z) => zonePlayCost(g, "a", cheap.hid, z) !== null)).toEqual([true, false, false]);
+
+      const g2 = game({ WONDER: spec("ongoing_play_rule", { rule: "turn_cost", count: 3 }) });
+      startZoneTurn(g2);
+      place(g2, "a", 0, card("WONDER", 3, 8));
+      const one = addToHand(g2, "a", card("ONE", 1, 1))!;
+      const two = addToHand(g2, "a", card("TWO", 2, 1))!;
+      expect(zonePlayCost(g2, "a", one.hid, 2)).not.toBeNull();
+      expect(zonePlayCost(g2, "a", two.hid, 2)).toBeNull();
+    });
+
+    it("changes the next card played, or every card of the next turn", () => {
+      const g = game({
+        NEFARI: spec("arrive_next_card", { whose: "you", when: "next", where: "all", what: "zero", amount: 3 }),
+        STRIKER: spec("arrive_next_card", { whose: "you", when: "next_turn", where: "all", what: "boost", amount: 3 }),
+        DOGPOOL: spec("arrive_next_card", { whose: "you", when: "next", where: "here", what: "eliminate", amount: 3 }),
+      });
+      startZoneTurn(g);
+      for (const [code, zone] of [["NEFARI", 0], ["STRIKER", 1], ["DOGPOOL", 2]] as const) {
+        const u = place(g, "a", zone, card(code, 1, 1));
+        g.fx[code].arrive!(g, u);
+      }
+      const x = addToHand(g, "a", card("X", 1, 5))!;
+      resolveZoneTurn(g, { a: [{ hid: x.hid, zone: 1 }], b: [] });
+      const xu = g.s.units.find((u) => u.code === "X")!;
+      expect(xu.base).toBe(0);
+      expect(xu.bonus).toBe(0);
+      startZoneTurn(g);
+      const y = addToHand(g, "a", card("Y", 1, 4))!;
+      const z = addToHand(g, "a", card("Z", 1, 4))!;
+      resolveZoneTurn(g, { a: [{ hid: y.hid, zone: 0 }, { hid: z.hid, zone: 2 }], b: [] });
+      expect(g.s.units.find((u) => u.code === "Y")).toMatchObject({ base: 4, bonus: 3 });
+      expect(g.s.units.find((u) => u.code === "Z")).toBeUndefined();
+      expect(g.s.sides.a.eliminated.map((u) => u.code)).toContain("Z");
+
+      const g2 = game({ TREVOR: spec("arrive_next_card", { whose: "you", when: "next", where: "all", what: "bounce", amount: 3 }) });
+      startZoneTurn(g2);
+      g2.fx.TREVOR.arrive!(g2, place(g2, "a", 0, card("TREVOR", 1, 1)));
+      const w = addToHand(g2, "a", card("W", 1, 6))!;
+      resolveZoneTurn(g2, { a: [{ hid: w.hid, zone: 1 }], b: [] });
+      expect(g2.s.sides.a.hand.map((h) => h.card.code)).toContain("W");
+      expect(g2.s.units.find((u) => u.zone === 1 && u.side === "a")).toMatchObject({ code: null, base: 0 });
+    });
+
+    it("changes sides", () => {
+      const g = game({
+        HYDRA: spec("arrive_side_change", { mode: "give_cost", cost: 1, amount: 4 }),
+        GOBLIN: spec("arrive_side_change", { mode: "self_purge", cost: 1, amount: 4 }),
+        TOXIN: spec("arrive_side_change", { mode: "weaken_take", cost: 1, amount: 4 }),
+      });
+      startZoneTurn(g);
+      const cheap = place(g, "a", 2, card("C1", 1, 2));
+      const dear = place(g, "a", 2, card("C2", 2, 2));
+      g.fx.HYDRA.arrive!(g, place(g, "a", 2, card("HYDRA", 5, 7)));
+      expect([cheap.side, dear.side]).toEqual(["b", "a"]);
+
+      const goblin = place(g, "a", 1, card("GOBLIN", 4, 3));
+      const weakAlly = place(g, "a", 1, card("W1", 2, 1));
+      const weakFoe = place(g, "b", 1, card("W2", 2, 1));
+      const strongFoe = place(g, "b", 1, card("S", 2, 9));
+      g.fx.GOBLIN.arrive!(g, goblin);
+      expect(goblin.side).toBe("b");
+      expect(g.s.units).not.toContain(weakAlly);
+      expect(g.s.units).not.toContain(weakFoe);
+      expect(g.s.units).toContain(strongFoe);
+
+      const last = place(g, "b", 0, card("LAST", 1, 3));
+      g.fx.TOXIN.arrive!(g, place(g, "a", 0, card("TOXIN", 2, 1)));
+      expect(last.bonus).toBe(-4);
+      expect(last.side).toBe("a");
+    });
+
+    it("uses its own Presenza as the amount", () => {
+      const g = game({
+        JIGSAW: spec("arrive_by_presence", { mode: "weaken", target: "foe_strongest_here" }),
+        AHURA: spec("arrive_by_presence", { mode: "level_here", target: "foe_random_here" }),
+      });
+      startZoneTurn(g);
+      const strong = place(g, "b", 1, card("F", 1, 9));
+      g.fx.JIGSAW.arrive!(g, place(g, "a", 1, card("JIGSAW", 3, 5)));
+      expect(strong.bonus).toBe(-5);
+      const low = place(g, "a", 2, card("L1", 1, 2));
+      const high = place(g, "a", 2, card("L2", 1, 8));
+      g.fx.AHURA.arrive!(g, place(g, "a", 2, card("AHURA", 5, 6)));
+      expect([low.bonus, high.bonus]).toEqual([4, 0]);
+    });
+
+    it("reacts to cards going back to the hand", () => {
+      const g = game({
+        MORRIS: spec("react_returned", { who: "self", mode: "draw", amount: 2 }),
+        XIALING: spec("react_returned", { who: "ally", mode: "boost_card", amount: 2 }),
+      });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      const morris = place(g, "a", 0, card("MORRIS", 1, 1));
+      const before = a.hand.length;
+      returnToHand(g, morris);
+      expect(a.hand.length).toBe(before + 2);
+      place(g, "a", 1, card("XIALING", 2, 0));
+      const x = place(g, "a", 1, card("X", 1, 1));
+      returnToHand(g, x);
+      expect(a.hand.find((h) => h.card.code === "X")!.bonus).toBe(2);
+    });
+
+    it("counts the turns it has been in play when activated", () => {
+      const g = game({ AGENT: spec("activate_by_turns", { mode: "weaken" }) });
+      startZoneTurn(g);
+      const agent = place(g, "a", 0, card("AGENT", 4, 3));
+      const foes = [place(g, "b", 0, card("F1", 1, 5)), place(g, "b", 1, card("F2", 1, 5)), place(g, "b", 2, card("F3", 1, 5))];
+      g.s.turn = 3;
+      g.fx.AGENT.activate!(g, agent);
+      expect(foes.map((u) => u.bonus).sort()).toEqual([-2, -2, 0]);
     });
   });
 
