@@ -192,6 +192,10 @@ export type ZoneEffect = {
   activate?: (g: ZoneGame, self: ZoneUnit) => void;
   /** When the activation may be used (besides the rules above); default: always. */
   canActivate?: (g: ZoneGame, self: ZoneUnit) => boolean;
+  /** The Carica the activation costs (spent with the turn's plays); missing: free. */
+  activateCost?: number;
+  /** The activation may be used again in every later turn, once a turn (else once per match). */
+  activateEachTurn?: boolean;
   react?: (g: ZoneGame, self: ZoneUnit, event: ZoneEvent) => void;
   /** «Inizio partita»: for each card of the decks, before the first hand is drawn. */
   gameStart?: (g: ZoneGame, side: Side, card: ZoneCard) => void;
@@ -213,6 +217,13 @@ export type ZoneEffect = {
   guardInto?: (g: ZoneGame, self: ZoneUnit, zone: number, by: Side | null) => boolean;
   /** A rule on playing `card` into `zone` for `side`. */
   playRule?: (g: ZoneGame, self: ZoneUnit, side: Side, zone: number, card: ZoneCard) => { blocked?: boolean; costDelta?: number } | null;
+  /**
+   * Lasting changes of a district's total for a side, not of any card («il quartiere vicino ha
+   * +4»), recomputed every time: `add(zone, side, delta)`. Read base presences only.
+   */
+  zoneBonus?: (g: ZoneGame, self: ZoneUnit, add: (zone: number, side: Side, delta: number) => void) => void;
+  /** «In mano»: how this card's own Costo changes while it is in its owner's hand (CSV: Khonshu, Husk). */
+  handCost?: (g: ZoneGame, side: Side, card: ZoneCard) => number;
   /** Who takes a tied district (null: nobody's rule). */
   tieBreak?: (g: ZoneGame, self: ZoneUnit, zone: number) => Side | null;
   /** True: the other side sees `unit` face down (Caligine, P311). */
@@ -488,6 +499,15 @@ export function computeBoard(g: ZoneGame): ZoneBoard {
     const t: Record<Side, number> = { a: 0, b: 0 };
     for (const u of unitsIn(g, zone)) t[u.side] += presence.get(u.uid)!;
     return t;
+  });
+  const bonus = s.districts.map((): Record<Side, number> => ({ a: 0, b: 0 }));
+  for (const [src, e] of effects) {
+    e.zoneBonus?.(g, src, (zone, side, delta) => {
+      if (zone >= 0 && zone < bonus.length) bonus[zone][side] += delta;
+    });
+  }
+  totals.forEach((t, zone) => {
+    for (const side of SIDES) t[side] = Math.max(0, t[side] + bonus[zone][side]);
   });
   return { presence, totals };
 }
@@ -885,15 +905,32 @@ export function extendZoneMatch(g: ZoneGame, delta: number): void {
 
 /** Whether `side` may activate `unit` this turn. */
 export function canActivateZoneUnit(g: ZoneGame, side: Side, unit: ZoneUnit): boolean {
-  if (!isInPlay(g, unit) || unit.side !== side || unit.turn >= g.s.turn || unit.memo.activated) return false;
+  if (!isInPlay(g, unit) || unit.side !== side || unit.turn >= g.s.turn) return false;
   const e = effectOf(g, unit);
-  return !!e?.activate && (!e.canActivate || e.canActivate(g, unit));
+  if (!e?.activate) return false;
+  if (e.activateEachTurn ? unit.memo.activatedTurn === g.s.turn : unit.memo.activated) return false;
+  if ((e.activateCost ?? 0) > g.s.sides[side].charge) return false;
+  return !e.canActivate || e.canActivate(g, unit);
+}
+
+/** The Carica activating `unit` costs (0: free, or nothing to activate). */
+export function zoneActivationCost(g: ZoneGame, unit: ZoneUnit): number {
+  return effectOf(g, unit)?.activateCost ?? 0;
+}
+
+/** The Carica a side's activations of this turn cost (uids of its units). */
+export function zoneActivationsCost(g: ZoneGame, uids: number[]): number {
+  return uids.reduce((sum, uid) => {
+    const unit = g.s.units.find((u) => u.uid === uid);
+    return sum + (unit ? zoneActivationCost(g, unit) : 0);
+  }, 0);
 }
 
 function activateUnit(g: ZoneGame, unit: ZoneUnit): void {
   if (!canActivateZoneUnit(g, unit.side, unit)) return;
   const activate = effectOf(g, unit)!.activate!;
   unit.memo.activated = 1;
+  unit.memo.activatedTurn = g.s.turn;
   log(g, `${unit.side}: ${unit.name} attivata`, unit.uid);
   acting(g, unit, () => activate(g, unit));
   emit(g, { type: "activated", unit });
@@ -949,7 +986,7 @@ export function zonePlayCost(g: ZoneGame, side: Side, hid: number, zone: number)
   if (!entry || zone < 0 || zone >= g.s.districts.length) return null;
   const rule = playRules(g, side, zone, entry.card);
   if (rule.blocked) return null;
-  let cost = entry.card.cost + entry.costDelta + rule.costDelta;
+  let cost = entry.card.cost + entry.costDelta + rule.costDelta + (g.fx[entry.card.code]?.handCost?.(g, side, entry.card) ?? 0);
   for (const m of g.s.marks) {
     if (m.kind === "cost" && m.side === side && m.turn === g.s.turn && (m.hid === undefined || m.hid === hid)) cost += m.delta;
   }
@@ -1058,7 +1095,9 @@ export function resolveZoneTurn(g: ZoneGame, plays: Record<Side, ZonePlay[]>, ac
   for (const side of SIDES) {
     validateZonePlays(g, side, plays[side]);
     validateZoneActivations(g, side, activations?.[side] ?? []);
-    g.s.sides[side].spent = playsCost(g, side, plays[side]);
+    const spent = playsCost(g, side, plays[side]) + zoneActivationsCost(g, activations?.[side] ?? []);
+    if (spent > g.s.sides[side].charge) throw new Error("Not enough Carica");
+    g.s.sides[side].spent = spent;
   }
   for (const side of revealOrder(g)) {
     for (const uid of activations?.[side] ?? []) {

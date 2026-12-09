@@ -18,6 +18,7 @@ import {
   isHiddenFrom,
   resolveZoneTurn,
   unitsIn,
+  zoneActivationCost,
   zonePlayCost,
   type ZoneGame,
   type ZoneOptionLabel,
@@ -180,9 +181,10 @@ export function chooseZoneBotPlays(g: ZoneGame, side: Side, rng: Rng = mulberry3
 /**
  * The computer's activations for a turn («All'attivazione»): each card it may activate, if
  * activating it alone (no plays) leaves a better board than not. Greedy: it does not wait for a
- * better moment.
+ * better moment. `plays`: the plays it makes this turn, whose Carica the paid activations cannot use.
  */
-export function chooseZoneBotActivations(g: ZoneGame, side: Side): number[] {
+export function chooseZoneBotActivations(g: ZoneGame, side: Side, plays: ZonePlay[] = []): number[] {
+  let budget = g.s.sides[side].charge - plays.reduce((sum, p) => sum + (zonePlayCost(g, side, p.hid, p.zone) ?? 0), 0);
   const other = otherSide(side);
   const none = { [side]: [], [other]: [] } as unknown as Record<Side, ZonePlay[]>;
   const scoreWith = (uids: number[]): number => {
@@ -197,10 +199,11 @@ export function chooseZoneBotActivations(g: ZoneGame, side: Side): number[] {
   const chosen: number[] = [];
   let current = scoreWith(chosen);
   for (const u of [...g.s.units].sort((x, y) => x.order - y.order)) {
-    if (!canActivateZoneUnit(g, side, u)) continue;
+    if (!canActivateZoneUnit(g, side, u) || zoneActivationCost(g, u) > budget) continue;
     const score = scoreWith([...chosen, u.uid]);
     if (score > current + 1e-9) {
       chosen.push(u.uid);
+      budget -= zoneActivationCost(g, u);
       current = score;
     }
   }

@@ -74,10 +74,11 @@ const MOMENTS: Entry[] = [
   {
     term: "Attiva",
     moment: "activate",
-    text: "La usi tu, una volta per partita, dal turno dopo l'arrivo, senza spendere Carica: tocca la carta in gioco, poi «Attiva». La carta mostra «A» quando si può attivare e «ON» quando è prenotata; agisce quando il tuo lato si svela, prima delle carte che giochi.",
+    text: "La usi tu, dal turno dopo l'arrivo: tocca la carta in gioco, poi «Attiva». Di solito è gratis e vale una volta per partita; se il testo dice «Costa N Carica» la paghi come una carta giocata, e può valere una volta per turno. La carta mostra «A» quando si può attivare e «ON» quando è prenotata; agisce quando il tuo lato si svela, prima delle carte che giochi.",
   },
   { term: "Inizio partita", moment: "game_start", text: "Agisce prima della prima mano, mentre la carta è ancora nel mazzo (per esempio per partire in mano)." },
   { term: "Allo scarto", moment: "discard", text: "Agisce quando un effetto scarta questa carta dalla mano o dal mazzo." },
+  { term: "In mano", moment: "hand", text: "Cambia il Costo della carta mentre è nella tua mano: il Costo che vedi sulla carta in mano è già quello giusto." },
   { term: "Obiettivo", moment: "objective", text: "Un compito scritto sulla carta. Si controlla a fine turno, con la carta in mano o in gioco: la prima volta che è compiuto dà la ricompensa, una volta sola per partita." },
   {
     term: "«A tua scelta»",

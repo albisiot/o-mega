@@ -60,7 +60,10 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
   const nameOf = (code: string) => cardOf(code)?.name ?? code;
   const threatName = (id: string) => threatOf(id)?.name ?? "Minaccia";
   const handOf = (hid: number) => view.hand.find((h) => h.hid === hid)!;
-  const spent = plays.reduce((sum, p) => sum + (handOf(p.hid).costs[p.zone] ?? 0), 0);
+  const unitOf = (uid: number) => view.districts.flatMap((d) => d.units).find((u) => u.uid === uid);
+  // A paid activation («Costa N Carica») spends Carica like a play.
+  const activationCost = (uid: number) => unitOf(uid)?.activateCost ?? 0;
+  const spent = plays.reduce((sum, p) => sum + (handOf(p.hid).costs[p.zone] ?? 0), 0) + activations.reduce((sum, uid) => sum + activationCost(uid), 0);
   const left = view.charge - spent;
   const lastTurn = view.over ? view.turn : view.turn - 1;
   const pickedCard = picked === null ? null : handOf(picked);
@@ -82,8 +85,10 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
   const takeBack = (hid: number) => setPlays(plays.filter((p) => p.hid !== hid));
   const focusUnit = (u: ZoneViewUnit) =>
     setFocus({ uid: u.uid, code: u.code, token: u.token, presence: u.presence, covered: u.covered, side: u.side, canActivate: u.canActivate && !choice && !view.over });
-  const toggleActivation = (uid: number) =>
-    setActivations(activations.includes(uid) ? activations.filter((a) => a !== uid) : [...activations, uid]);
+  const toggleActivation = (uid: number) => {
+    if (activations.includes(uid)) setActivations(activations.filter((a) => a !== uid));
+    else if (activationCost(uid) <= left) setActivations([...activations, uid]);
+  };
   const actions = plays.length + activations.length;
   const focused = focus?.code ? cardOf(focus.code) : undefined;
 
@@ -223,9 +228,10 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
               type="button"
               onClick={() => toggleActivation(focus.uid!)}
               aria-pressed={activations.includes(focus.uid)}
-              className={`btn min-h-9 shrink-0 px-2 text-[11px] ${activations.includes(focus.uid) ? "btn-primary" : "btn-ghost"}`}
+              disabled={!activations.includes(focus.uid) && activationCost(focus.uid) > left}
+              className={`btn min-h-9 shrink-0 px-2 text-[11px] disabled:opacity-45 ${activations.includes(focus.uid) ? "btn-primary" : "btn-ghost"}`}
             >
-              {activations.includes(focus.uid) ? "Annulla" : "Attiva"}
+              {activations.includes(focus.uid) ? "Annulla" : activationCost(focus.uid) > 0 ? `Attiva (${activationCost(focus.uid)})` : "Attiva"}
             </button>
           )}
           </>

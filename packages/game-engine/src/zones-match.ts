@@ -19,6 +19,7 @@ import {
   unitsIn,
   validateZoneActivations,
   validateZonePlays,
+  zoneActivationCost,
   zoneLeaders,
   zonePlayCost,
   zoneResult,
@@ -148,7 +149,7 @@ export function playZoneTurn(m: ZoneMatch, plays: ZonePlay[], answers: number[] 
   validateZonePlays(g, ZONE_PLAYER, plays);
   validateZoneActivations(g, ZONE_PLAYER, activations);
   const bot = chooseZoneBotPlays(g, ZONE_BOT, botRng(m.seed, g.s.turn));
-  const botActivations = chooseZoneBotActivations(g, ZONE_BOT);
+  const botActivations = chooseZoneBotActivations(g, ZONE_BOT, bot);
   const from = g.s.log.length;
   const person = zoneAnswerDecider(answers);
   g.decide = { [ZONE_PLAYER]: person.decide };
@@ -227,6 +228,8 @@ export type ZoneViewUnit = {
   turn: number;
   /** The viewer may activate it this turn («All'attivazione»). */
   canActivate: boolean;
+  /** The Carica its activation costs (0: free). */
+  activateCost: number;
 };
 
 export type ZoneViewHandCard = {
@@ -332,6 +335,7 @@ export function zoneView(m: ZoneMatch, lastTurn: ZoneLogEntry[] = [], side: Side
             silenced: face && u.silenced,
             turn: u.turn,
             canActivate: !over && canActivateZoneUnit(g, side, u),
+            activateCost: face ? zoneActivationCost(g, u) : 0,
           };
         }),
         totals,

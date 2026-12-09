@@ -1,7 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { mulberry32 } from "./rng.ts";
 import type { AbilityFamilies, Side, Threat } from "./types.ts";
-import { computeBoard, createZoneGame, discardFromDeck, discardFromHand, eliminate, makeUnit, moveUnit, resolveZoneTurn, startZoneTurn, type ZoneCard, type ZoneGame, type ZoneRules } from "./zones.ts";
+import {
+  addToHand,
+  canActivateZoneUnit,
+  computeBoard,
+  createZoneGame,
+  discardFromDeck,
+  discardFromHand,
+  drawCard,
+  eliminate,
+  makeUnit,
+  moveUnit,
+  resolveZoneTurn,
+  startZoneTurn,
+  zoneActivationCost,
+  zonePlayCost,
+  type ZoneCard,
+  type ZoneGame,
+  type ZoneRules,
+} from "./zones.ts";
 import { chooseZoneBotActivations, chooseZoneBotPlays } from "./zones-ai.ts";
 import { ZONE_EFFECTS } from "./zones-effects.ts";
 import { isZoneMatchOver, playZoneTurn, replayZoneMatch, startZoneMatch, zoneView, type ZoneDeckCard, type ZoneMatchSetup, type ZoneTurnInput } from "./zones-match.ts";
@@ -140,7 +158,8 @@ describe("the EDITOR's effect templates", () => {
       let m = startZoneMatch(setup, 3, {});
       let guard = 0;
       while (!isZoneMatchOver(m) && guard++ < 12) {
-        const input: ZoneTurnInput = { plays: chooseZoneBotPlays(m.g, "a", mulberry32(guard)), answers: [], activations: chooseZoneBotActivations(m.g, "a") };
+        const plays = chooseZoneBotPlays(m.g, "a", mulberry32(guard));
+        const input: ZoneTurnInput = { plays, answers: [], activations: chooseZoneBotActivations(m.g, "a", plays) };
         for (let tries = 0; ; tries++) {
           const replay = replayZoneMatch(setup, 3, turns, {}).match;
           try {
@@ -179,6 +198,8 @@ describe("the EDITOR's effect templates", () => {
       "arrive_discard_pick", "arrive_eliminate_group", "arrive_to_deck", "arrive_deck_burn", "arrive_recycle", "arrive_copy_to_hand",
       "arrive_return_ally", "arrive_hand_cycle", "ongoing_protect", "end_eliminate", "react_played", "react_zone_move",
       "game_start_to_deck", "discard_back_to_deck",
+      "ongoing_per", "ongoing_zone_total", "ongoing_double", "ongoing_discount", "arrive_double", "arrive_hand_cost", "activate_paid",
+      "react_discard", "hand_cost",
     ];
 
     it("plays whole matches with every choice of their values, bots on both sides", () => {
@@ -197,11 +218,8 @@ describe("the EDITOR's effect templates", () => {
           let guard = 0;
           while (g.s.turn < g.s.rules.turns && guard++ < 12) {
             startZoneTurn(g);
-            resolveZoneTurn(
-              g,
-              { a: chooseZoneBotPlays(g, "a", mulberry32(guard)), b: chooseZoneBotPlays(g, "b", mulberry32(guard + 50)) },
-              { a: chooseZoneBotActivations(g, "a"), b: chooseZoneBotActivations(g, "b") },
-            );
+            const plays = { a: chooseZoneBotPlays(g, "a", mulberry32(guard)), b: chooseZoneBotPlays(g, "b", mulberry32(guard + 50)) };
+            resolveZoneTurn(g, plays, { a: chooseZoneBotActivations(g, "a", plays.a), b: chooseZoneBotActivations(g, "b", plays.b) });
           }
           expect(g.s.turn, `${code} ${JSON.stringify(params)}`).toBe(g.s.rules.turns);
         }
@@ -365,6 +383,115 @@ describe("the EDITOR's effect templates", () => {
       g.fx.CYCLE.arrive!(g, place(g, "a", 2, card("CYCLE", 1, 1)));
       expect(g.s.sides.a.hand).toHaveLength(2);
       expect(g.s.sides.a.deck.length).toBe(deck + now - 2);
+    });
+  });
+
+  describe("counts, district totals, doubling, paid activations and costs in hand", () => {
+    it("counts more things «per ogni…», negative too", () => {
+      const g = game({
+        ARM: spec("ongoing_per", { amount: -2, per: "hand" }),
+        LASH: spec("ongoing_per", { amount: 1, per: "cost_here" }),
+        SIN: spec("ongoing_per", { amount: 2, per: "foe_adjacent" }),
+        MAGMA: spec("ongoing_per", { amount: 1, per: "drawn" }),
+      });
+      startZoneTurn(g);
+      const hand = g.s.sides.a.hand.length;
+      const arm = place(g, "a", 0, card("ARM", 1, 20));
+      expect(computeBoard(g).presence.get(arm.uid)).toBe(20 + 1 - 2 * hand);
+      const lash = place(g, "a", 2, card("LASH", 1, 1));
+      place(g, "a", 2, card("X", 4, 1));
+      place(g, "a", 2, card("Z", 3, 1));
+      // Only the first district's threat is revealed on turn 1: +1 of affinity there alone.
+      expect(computeBoard(g).presence.get(lash.uid)).toBe(1 + 7);
+      const sin = place(g, "a", 1, card("SIN", 1, 1));
+      place(g, "b", 0, card("Y1", 1, 1));
+      place(g, "b", 2, card("Y2", 1, 1));
+      place(g, "b", 1, card("Y3", 1, 1));
+      expect(computeBoard(g).presence.get(sin.uid)).toBe(1 + 4);
+      const magma = place(g, "a", 1, card("MAGMA", 1, 1));
+      g.s.sides.a.hand = [];
+      drawCard(g, "a");
+      drawCard(g, "a");
+      drawCard(g, "b");
+      expect(computeBoard(g).presence.get(magma.uid)).toBe(1 + 2);
+    });
+
+    it("changes the totals of the districts next to it, not the cards", () => {
+      const g = game({ FLUX: spec("ongoing_zone_total", { where: "adjacent", side: "foe", amount: -2, cond: "always" }) });
+      startZoneTurn(g);
+      place(g, "a", 1, card("FLUX", 1, 1));
+      const y0 = place(g, "b", 0, card("Y0", 1, 5));
+      place(g, "b", 2, card("Y2", 1, 1));
+      place(g, "b", 1, card("Y1", 1, 5));
+      const board = computeBoard(g);
+      expect(board.presence.get(y0.uid)).toBe(5 + 1);
+      expect(board.totals[0].b).toBe(5 + 1 - 2);
+      // Never below 0; its own district untouched.
+      expect(board.totals[2].b).toBe(0);
+      expect(board.totals[1].b).toBe(5);
+    });
+
+    it("doubles or halves Presenza, always or once", () => {
+      const g = game({
+        GOLIATH: spec("ongoing_double", { who: "cheapest", mode: "double", cond: "always" }),
+        ACHEBE: spec("arrive_double", { target: "foes_here", mode: "halve" }),
+      });
+      startZoneTurn(g);
+      const cheap = place(g, "a", 0, card("X", 1, 3));
+      place(g, "a", 0, card("GOLIATH", 2, 1));
+      expect(computeBoard(g).presence.get(cheap.uid)).toBe((3 + 1) * 2);
+      const foe = place(g, "b", 2, card("Y", 3, 9));
+      g.fx.ACHEBE.arrive!(g, place(g, "a", 2, card("ACHEBE", 5, 1)));
+      expect(computeBoard(g).presence.get(foe.uid)).toBe(10 - 5);
+      const g2 = game({ SCARAB: spec("react_discard", { amount: 1, mode: "double", limit: "turn" }) });
+      startZoneTurn(g2);
+      const scarab = place(g2, "a", 1, card("SCARAB", 1, 3));
+      discardFromHand(g2, "a", g2.s.sides.a.hand[0].hid, "a");
+      discardFromHand(g2, "a", g2.s.sides.a.hand[0].hid, "a");
+      // Once a turn: doubled once, not twice.
+      expect(computeBoard(g2).presence.get(scarab.uid)).toBe(3 * 2);
+    });
+
+    it("activates for Carica, again every turn, and never past the Carica", () => {
+      const g = game({ PAID: spec("activate_paid", { cost: 2, repeat: "turn", what: "grow", amount: 3 }) });
+      startZoneTurn(g);
+      const paid = place(g, "a", 0, card("PAID", 1, 1));
+      paid.turn = 0;
+      startZoneTurn(g);
+      expect(g.s.sides.a.charge).toBe(2);
+      expect(zoneActivationCost(g, paid)).toBe(2);
+      expect(canActivateZoneUnit(g, "a", paid)).toBe(true);
+      const cheap = g.s.sides.a.hand.find((h) => zonePlayCost(g, "a", h.hid, 1) === 1);
+      if (cheap) expect(() => resolveZoneTurn(g, { a: [{ hid: cheap.hid, zone: 1 }], b: [] }, { a: [paid.uid] })).toThrow("Not enough Carica");
+      resolveZoneTurn(g, { a: [], b: [] }, { a: [paid.uid] });
+      expect(paid.bonus).toBe(3);
+      expect(g.s.sides.a.spent).toBe(2);
+      expect(canActivateZoneUnit(g, "a", paid)).toBe(false);
+      startZoneTurn(g);
+      expect(canActivateZoneUnit(g, "a", paid)).toBe(true);
+      // The bot keeps its plays' Carica for them.
+      const all = g.s.sides.a.charge;
+      const plays = g.s.sides.a.hand.filter((h) => (zonePlayCost(g, "a", h.hid, 1) ?? 99) === all).slice(0, 1).map((h) => ({ hid: h.hid, zone: 1 }));
+      if (plays.length) expect(chooseZoneBotActivations(g, "a", plays)).toEqual([]);
+    });
+
+    it("costs less or more in hand, and changes the cost of hand cards", () => {
+      const g = game({
+        KHONSHU: spec("hand_cost", { mode: "less", amount: 1, per: "discarded" }),
+        ZEMO: spec("arrive_hand_cost", { whose: "foe", which: "all", mode: "more", amount: 1 }),
+        STAR: spec("ongoing_discount", { amount: 1, scope: "all", who: "both", minCost: 5 }),
+      });
+      startZoneTurn(g);
+      const entry = addToHand(g, "a", card("KHONSHU", 6, 9))!;
+      expect(zonePlayCost(g, "a", entry.hid, 0)).toBe(6);
+      discardFromDeck(g, "b", 2, "a");
+      expect(zonePlayCost(g, "a", entry.hid, 0)).toBe(4);
+      const before = g.s.sides.b.hand.map((h) => zonePlayCost(g, "b", h.hid, 0)!);
+      g.fx.ZEMO.arrive!(g, place(g, "a", 1, card("ZEMO", 1, 1)));
+      expect(g.s.sides.b.hand.map((h) => zonePlayCost(g, "b", h.hid, 0)!)).toEqual(before.map((c) => c + 1));
+      place(g, "a", 2, card("STAR", 1, 1));
+      expect(zonePlayCost(g, "a", entry.hid, 0)).toBe(4 - 1);
+      expect(describeZoneEffectSpec(spec("ongoing_discount"))).toBe("Le tue carte costano 1 in meno in questo quartiere.");
     });
   });
 
