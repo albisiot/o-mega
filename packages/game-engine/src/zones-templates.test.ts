@@ -200,6 +200,8 @@ describe("the EDITOR's effect templates", () => {
       "game_start_to_deck", "discard_back_to_deck",
       "ongoing_per", "ongoing_zone_total", "ongoing_double", "ongoing_discount", "arrive_double", "arrive_hand_cost", "activate_paid",
       "react_discard", "hand_cost",
+      "end_move_self", "start_move_self", "arrive_scatter", "arrive_hand_position", "arrive_transform", "arrive_summon",
+      "react_eliminated", "react_ally_eliminated",
     ];
 
     it("plays whole matches with every choice of their values, bots on both sides", () => {
@@ -492,6 +494,145 @@ describe("the EDITOR's effect templates", () => {
       place(g, "a", 2, card("STAR", 1, 1));
       expect(zonePlayCost(g, "a", entry.hid, 0)).toBe(4 - 1);
       expect(describeZoneEffectSpec(spec("ongoing_discount"))).toBe("Le tue carte costano 1 in meno in questo quartiere.");
+    });
+  });
+
+  describe("moves, hand positions, transformations, cards put into play and eliminations", () => {
+    it("moves itself or a group of cards", () => {
+      const g = game({
+        ROAM: spec("start_move_self", { dest: "weakest", cond: "always" }),
+        SCAT: spec("arrive_scatter", { who: "foes_here", cond: "always" }),
+        MID: spec("arrive_scatter", { who: "all_here", cond: "center" }),
+      });
+      startZoneTurn(g);
+      const roam = place(g, "a", 0, card("ROAM", 1, 1));
+      place(g, "a", 1, card("X", 1, 5));
+      g.fx.ROAM.startTurn!(g, roam);
+      expect(roam.zone).toBe(2);
+
+      const scat = place(g, "a", 1, card("SCAT", 1, 1));
+      const ally = place(g, "a", 1, card("Z", 1, 1));
+      const y1 = place(g, "b", 1, card("Y1", 1, 1));
+      const y2 = place(g, "b", 1, card("Y2", 1, 1));
+      g.fx.SCAT.arrive!(g, scat);
+      expect([y1.zone, y2.zone]).not.toContain(1);
+      expect(ally.zone).toBe(1);
+
+      // «Se è nel quartiere centrale»: nothing from the first district, everything from the middle one.
+      const w = place(g, "b", 0, card("W", 1, 1));
+      g.fx.MID.arrive!(g, place(g, "a", 0, card("MID", 1, 1)));
+      expect(w.zone).toBe(0);
+      g.fx.MID.arrive!(g, place(g, "a", 1, card("MID", 1, 1)));
+      expect([scat.zone, ally.zone]).not.toContain(1);
+    });
+
+    it("acts on the cards of a hand by their position", () => {
+      const g = game({
+        KINGO: spec("arrive_hand_position", { whose: "foe", which: "ends", action: "discard", draw: 1 }),
+        SPIRAL: spec("arrive_hand_position", { whose: "you", which: "by_zone", action: "cost_zero", draw: 0 }),
+        SWAP: spec("arrive_hand_position", { whose: "foe", which: "left", action: "swap_top", draw: 0 }),
+      });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      const b = g.s.sides.b;
+      b.hand = [];
+      for (const [code, cost] of [["L", 1], ["M", 2], ["R", 3]] as const) addToHand(g, "b", card(code, cost, 1));
+      g.fx.KINGO.arrive!(g, place(g, "a", 0, card("KINGO", 1, 1)));
+      expect(b.hand.length).toBe(2);
+      expect(b.hand[0].card.code).toBe("M");
+      expect(b.discarded.map((c) => c.code)).toEqual(expect.arrayContaining(["L", "R"]));
+
+      a.hand = [];
+      for (const [code, cost] of [["P", 1], ["Q", 2], ["S", 3]] as const) addToHand(g, "a", card(code, cost, 1));
+      g.fx.SPIRAL.arrive!(g, place(g, "a", 1, card("SPIRAL", 1, 1)));
+      expect(a.hand.map((h) => h.costDelta)).toEqual([0, -2, 0]);
+
+      const top = b.deck[0].code;
+      g.fx.SWAP.arrive!(g, place(g, "a", 2, card("SWAP", 1, 1)));
+      expect(b.hand[0].card.code).toBe(top);
+      expect(b.deck[0].code).toBe("M");
+    });
+
+    it("transforms cards, and a played card into a dud", () => {
+      const g = game({
+        SAM: spec("arrive_transform", { who: "foes_played_here", into: "dud", cost: 2 }),
+        ODIN: spec("arrive_transform", { who: "allies_cost", into: "cost_n", cost: 2 }),
+        TOMI: spec("react_played", { who: "foe", where: "here", filter: "any", what: "transform_dud", amount: 1, limit: "turn" }),
+      });
+      startZoneTurn(g);
+      const fresh = place(g, "b", 0, card("Y", 3, 6));
+      const old = place(g, "b", 0, card("V", 3, 6));
+      old.turn = g.s.turn - 1;
+      g.fx.SAM.arrive!(g, place(g, "a", 0, card("SAM", 1, 1)));
+      expect(["POOL1", "POOL2"]).toContain(fresh.code);
+      expect(fresh.base).toBe(0);
+      expect(old.code).toBe("V");
+
+      const two = place(g, "a", 1, card("X", 2, 1));
+      const three = place(g, "a", 1, card("X3", 3, 1));
+      g.fx.ODIN.arrive!(g, place(g, "a", 2, card("ODIN", 2, 1)));
+      expect(two.code).toBe("POOL1");
+      expect(three.code).toBe("X3");
+
+      const tomi = place(g, "a", 2, card("TOMI", 1, 1));
+      const played = place(g, "b", 2, card("Y2", 4, 8));
+      g.fx.TOMI.react!(g, tomi, { type: "arrived", unit: played });
+      expect(played.base).toBe(0);
+    });
+
+    it("puts into play cards taken from a hand, a deck or the eliminated ones, where there is room", () => {
+      const g = game({
+        PURPLE: spec("arrive_summon", { from: "foe_hand_cheapest", side: "you", where: "here", count: 1 }),
+        FAUST: spec("arrive_summon", { from: "foe_lost", side: "you", where: "random", count: 1 }),
+        MOLE: spec("arrive_summon", { from: "foe_deck_top", side: "foe", where: "here", count: 2 }),
+      });
+      startZoneTurn(g);
+      const b = g.s.sides.b;
+      b.hand = [];
+      addToHand(g, "b", card("BIG", 5, 5));
+      addToHand(g, "b", card("SMALL", 1, 1));
+      const purple = place(g, "a", 1, card("PURPLE", 1, 1));
+      g.fx.PURPLE.arrive!(g, purple);
+      expect(b.hand.map((h) => h.card.code)).toEqual(["BIG"]);
+      expect(g.s.units.find((u) => u.code === "SMALL")).toMatchObject({ side: "a", zone: 1 });
+      // A full district: the card stays where it was.
+      place(g, "a", 1, card("F1", 1, 1));
+      place(g, "a", 1, card("F2", 1, 1));
+      g.fx.PURPLE.arrive!(g, purple);
+      expect(b.hand.map((h) => h.card.code)).toEqual(["BIG"]);
+
+      const victim = place(g, "b", 2, card("VIC", 2, 2));
+      eliminate(g, victim, "a");
+      g.fx.FAUST.arrive!(g, place(g, "a", 2, card("FAUST", 1, 1)));
+      expect(g.s.units.find((u) => u.code === "VIC")?.side).toBe("a");
+      expect(b.eliminated).not.toContain(victim);
+
+      const [top1, top2] = b.deck.slice(0, 2).map((c) => c.code);
+      g.fx.MOLE.arrive!(g, place(g, "a", 0, card("MOLE", 1, 1)));
+      expect(g.s.units.filter((u) => u.side === "b" && u.zone === 0).map((u) => u.code)).toEqual([top1, top2]);
+    });
+
+    it("reacts to its own elimination and to an ally's", () => {
+      const g = game({
+        PHOBOS: spec("react_eliminated", { mode: "foe_eliminate", amount: 2 }),
+        WONDER: spec("react_eliminated", { mode: "charge", amount: 2 }),
+        KARNAK: spec("react_ally_eliminated", { amount: 2, mode: "retaliate", by: "foe" }),
+      });
+      startZoneTurn(g);
+      const phobos = place(g, "a", 1, card("PHOBOS", 1, 1));
+      const foe = place(g, "b", 1, card("Y", 1, 1));
+      eliminate(g, phobos, "b");
+      expect(g.s.units).not.toContain(foe);
+
+      eliminate(g, place(g, "a", 0, card("WONDER", 1, 1)), "b");
+      expect(g.s.marks).toContainEqual({ kind: "charge", side: "a", turn: g.s.turn + 1, delta: 2 });
+
+      place(g, "a", 2, card("KARNAK", 1, 1));
+      const z = place(g, "b", 2, card("Z", 1, 1));
+      eliminate(g, place(g, "a", 2, card("X", 1, 1)), "a");
+      expect(g.s.units).toContain(z);
+      eliminate(g, place(g, "a", 2, card("X2", 1, 1)), "b");
+      expect(g.s.units).not.toContain(z);
     });
   });
 
