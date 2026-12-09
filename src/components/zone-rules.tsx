@@ -149,7 +149,7 @@ export function ZoneRulesSheet({ onClose, initialTab = "rules" }: { onClose: () 
         <dl key={tab} className="mx-auto flex w-full max-w-md flex-col gap-2 px-3 pb-[calc(env(safe-area-inset-bottom)+16px)]">
           {tab === "moments" && (
             <p className="text-[12px] leading-4 text-muted">
-              Ogni personaggio ha un effetto. L&apos;etichetta colorata prima del testo dice quando agisce, sempre con lo stesso colore; il testo dice che cosa fa. Sulle carte piccole (in mano, sul tabellone, nella scelta del mazzo) lo stesso colore è una barretta sotto l&apos;immagine.
+              Ogni personaggio ha un effetto. L&apos;etichetta colorata prima del testo dice quando agisce, sempre con lo stesso colore; il testo dice che cosa fa. Sulle carte piccole (in mano, sul tabellone, nella scelta del mazzo) lo stesso colore è una barretta sotto l&apos;immagine. Una carta può avere più effetti: ognuno ha la sua etichetta, e la barretta è divisa in un pezzo per effetto.
             </p>
           )}
           {entries.map((e) => (

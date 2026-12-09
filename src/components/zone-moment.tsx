@@ -3,9 +3,11 @@
 // reading it. The moment comes from the card's data (ZONE_CARD_PROPOSALS.when, or the template of
 // an EDITOR effect), not from the text: most texts do not say it. A text that opens with its own
 // moment («A fine turno: …», «Attivazione: …») loses those words, the tag says them; a moment
-// named inside a text between «» takes its colour.
+// named inside a text between «» takes its colour. A card with more than one effect shows each with
+// its tag, and its bar splits in one piece per effect.
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { ZoneEffectPart } from "@o-mega/game-engine";
 
 type MomentStyle = { label: string; tag: string; text: string; lead?: RegExp };
 
@@ -43,13 +45,25 @@ export function ZoneMomentTag({ moment, className = "" }: { moment: string | nul
 
 /**
  * A small bar of the moment's colour, for a card too small for the tag (the hand in a match). A
- * bar, not a dot: the yellow of «All'arrivo» would look like the round yellow Costo.
+ * bar, not a dot: the yellow of «All'arrivo» would look like the round yellow Costo. Several
+ * moments (a card with more than one effect): one piece each, in order.
  */
-export function ZoneMomentBar({ moment, className = "" }: { moment: string | null | undefined; className?: string }) {
-  const style = moment ? ZONE_MOMENTS[moment] : undefined;
-  if (!style) return <span aria-hidden className={`block h-1.5 ${className}`} />;
-  return <span role="img" aria-label={style.label} title={style.label} className={`block h-1.5 rounded-full ${style.tag} ${className}`} />;
+export function ZoneMomentBar({ moment, className = "" }: { moment: string | (string | null)[] | null | undefined; className?: string }) {
+  const styles = (Array.isArray(moment) ? moment : [moment]).flatMap((m) => (m && ZONE_MOMENTS[m] ? [ZONE_MOMENTS[m]] : []));
+  if (styles.length === 0) return <span aria-hidden className={`block h-1.5 ${className}`} />;
+  const label = styles.map((style) => style.label).join(" · ");
+  if (styles.length === 1) return <span role="img" aria-label={label} title={label} className={`block h-1.5 rounded-full ${styles[0].tag} ${className}`} />;
+  return (
+    <span role="img" aria-label={label} title={label} className={`flex h-1.5 gap-px overflow-hidden rounded-full bg-black ${className}`}>
+      {styles.map((style, i) => (
+        <span key={i} className={`h-full flex-1 ${style.tag}`} />
+      ))}
+    </span>
+  );
 }
+
+/** The moments of a card's effects, for its bar. */
+export const momentsOf = (parts: ZoneEffectPart[] | undefined) => (parts ?? []).map((p) => p.moment);
 
 /** The words of a text, with the moments it quotes («All'arrivo») in their colour. */
 function withQuotedMoments(text: string): ReactNode[] {
@@ -78,6 +92,20 @@ export function ZoneEffectText({ moment, text }: { moment: string | null | undef
     <>
       <ZoneMomentTag moment={moment} />
       {withQuotedMoments(rest)}
+    </>
+  );
+}
+
+/** All the effects of a card, each with its tag, one after the other. */
+export function ZoneEffectParts({ parts }: { parts: ZoneEffectPart[] }) {
+  return (
+    <>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && " "}
+          <ZoneEffectText moment={part.moment} text={part.text} />
+        </Fragment>
+      ))}
     </>
   );
 }

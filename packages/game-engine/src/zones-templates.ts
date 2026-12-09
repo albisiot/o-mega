@@ -46,10 +46,25 @@ import {
   type ZoneGame,
   type ZoneUnit,
 } from "./zones.ts";
+import { ZONE_CARD_PROPOSALS } from "./zones-cards.ts";
 import { peekNextThreat, seeDeckTop, seeRandomHandCards, seeWholeHand } from "./zones-intel.ts";
 
 /** A card's effect as the admin set it: a template and its values. */
 export type ZoneEffectSpec = { template: string; params: Record<string, number | string> };
+
+/**
+ * A card's effects as the admin set them, in the order they act: one or more specs. A single spec
+ * (the shape saved before cards could have more than one) reads as a list of one. In a list,
+ * «own» stands for the card's own effect of the engine (zones-effects-*.ts), so an admin can add
+ * to it instead of replacing it; «none» is only ever alone (no effect at all).
+ */
+export type ZoneCardEffect = ZoneEffectSpec | ZoneEffectSpec[];
+
+/** At most this many effects on one card (the database checks the same, zone_cards.effect). */
+export const ZONE_MAX_CARD_EFFECTS = 3;
+
+/** The template code that stands for the card's own effect of the engine. */
+export const ZONE_OWN_EFFECT = "own";
 
 export type ZoneTemplateMoment =
   | "none" | "arrive" | "ongoing" | "end_turn" | "start_turn" | "react" | "activate" | "game_start" | "discard" | "objective";
@@ -1008,25 +1023,165 @@ export function zoneEffectSpecMoment(spec: ZoneEffectSpec): ZoneTemplateMoment |
 }
 
 /**
- * The effects of a match: the engine's own, with the cards that have a spec using it instead
- * («Nessun effetto»: no effect at all). Specs that do not check out are left aside.
+ * A card's effects as they come from the database or the editor, checked: a list of 1 to
+ * ZONE_MAX_CARD_EFFECTS specs (a single spec reads as a list of one), each as checkZoneEffectSpec
+ * wants it or «own» without values; «none» only alone, «own» at most once, at most one «Attiva» and
+ * one «Obiettivo». Throws on anything else.
  */
-export function zoneEffectsWithSpecs(base: ZoneEffects, specs: Record<string, ZoneEffectSpec> | undefined): ZoneEffects {
+export function checkZoneCardEffect(value: unknown): ZoneEffectSpec[] {
+  const list = Array.isArray(value) ? value : [value];
+  if (list.length === 0 || list.length > ZONE_MAX_CARD_EFFECTS) throw new Error("invalid effect count");
+  const specs = list.map((item) => {
+    if (item && typeof item === "object" && !Array.isArray(item) && (item as { template?: unknown }).template === ZONE_OWN_EFFECT) {
+      const params = (item as { params?: unknown }).params;
+      if (params !== undefined && params !== null && (typeof params !== "object" || Array.isArray(params) || Object.keys(params).length > 0)) throw new Error("invalid effect values");
+      return { template: ZONE_OWN_EFFECT, params: {} };
+    }
+    return checkZoneEffectSpec(item);
+  });
+  if (specs.length > 1) {
+    const count = (test: (spec: ZoneEffectSpec) => boolean) => specs.filter(test).length;
+    if (count((x) => x.template === "none") > 0) throw new Error("no effect among others");
+    if (count((x) => x.template === ZONE_OWN_EFFECT) > 1) throw new Error("own effect twice");
+    if (count((x) => zoneEffectTemplate(x.template)?.moment === "activate") > 1) throw new Error("two activations");
+    if (count((x) => zoneEffectTemplate(x.template)?.moment === "objective") > 1) throw new Error("two objectives");
+  }
+  return specs;
+}
+
+/** One effect of a card as the players read it: when it acts and what it does. */
+export type ZoneEffectPart = { moment: string | null; text: string };
+
+/**
+ * The texts on a card with these effects, in order (empty: no effect). «own» is the card's own
+ * text (ZONE_CARD_PROPOSALS); null specs: the card's own effect alone.
+ */
+export function describeZoneCardEffect(code: string, specs: ZoneEffectSpec[] | null): ZoneEffectPart[] {
+  const own = ZONE_CARD_PROPOSALS[code];
+  const ownPart = own?.text ? [{ moment: own.when ?? null, text: own.text }] : [];
+  if (!specs) return ownPart;
+  return specs.flatMap((spec) => {
+    if (spec.template === ZONE_OWN_EFFECT) return ownPart;
+    const text = describeZoneEffectSpec(spec);
+    const moment = zoneEffectSpecMoment(spec);
+    return text ? [{ moment: moment === "none" ? null : moment, text }] : [];
+  });
+}
+
+/**
+ * Several effects acting as one card's: each hook runs those of every part, in order. Guards
+ * hold if any part holds; losses pass through each part's guard; play rules add up their cost
+ * changes (one block blocks); the first tie-break that names a side wins; the lowest cap holds.
+ * The activation is one (once per match) and runs the parts that may act then; objectives must
+ * all be done for their rewards to run.
+ */
+export function mergeZoneEffects(parts: ZoneEffect[]): ZoneEffect {
+  if (parts.length === 1) return parts[0];
+  const all = <K extends keyof ZoneEffect>(key: K) => parts.filter((p) => p[key] !== undefined && p[key] !== false);
+  const out: ZoneEffect = {};
+  const moments = parts.map((p) => p.moment).filter((m): m is string => !!m);
+  // A card with a «Sempre» part counts as a «Sempre» card (the effects that look for them).
+  if (moments.length > 0) out.moment = moments.includes("ongoing") ? "ongoing" : moments[0];
+  const arrive = all("arrive");
+  if (arrive.length) out.arrive = (g, self) => arrive.forEach((p) => p.arrive!(g, self));
+  const ongoing = all("ongoing");
+  if (ongoing.length) out.ongoing = (g, self, add) => ongoing.forEach((p) => p.ongoing!(g, self, add));
+  const endTurn = all("endTurn");
+  if (endTurn.length) out.endTurn = (g, self) => endTurn.forEach((p) => p.endTurn!(g, self));
+  const startTurn = all("startTurn");
+  if (startTurn.length) out.startTurn = (g, self) => startTurn.forEach((p) => p.startTurn!(g, self));
+  const activate = all("activate");
+  if (activate.length) {
+    const may = (p: ZoneEffect, g: ZoneGame, self: ZoneUnit) => !p.canActivate || p.canActivate(g, self);
+    out.activate = (g, self) => activate.forEach((p) => may(p, g, self) && p.activate!(g, self));
+    if (activate.every((p) => p.canActivate)) out.canActivate = (g, self) => activate.some((p) => may(p, g, self));
+  }
+  const react = all("react");
+  if (react.length) out.react = (g, self, event) => react.forEach((p) => p.react!(g, self, event));
+  const gameStart = all("gameStart");
+  if (gameStart.length) out.gameStart = (g, side, card) => gameStart.forEach((p) => p.gameStart!(g, side, card));
+  const discarded = all("discarded");
+  if (discarded.length) out.discarded = (g, side, card, from) => discarded.forEach((p) => p.discarded!(g, side, card, from));
+  const objectives = all("objective").map((p) => p.objective!);
+  if (objectives.length) {
+    out.objective = {
+      done: (g, side, card, unit) => objectives.every((o) => o.done(g, side, card, unit)),
+      reward: (g, side, card, unit) => objectives.forEach((o) => o.reward(g, side, card, unit)),
+    };
+  }
+  const guardLoss = all("guardLoss");
+  if (guardLoss.length) out.guardLoss = (g, self, target, delta, by) => guardLoss.reduce((d, p) => p.guardLoss!(g, self, target, d, by), delta);
+  const guard = all("guard");
+  if (guard.length) out.guard = (g, self, action, target, by) => guard.some((p) => p.guard!(g, self, action, target, by));
+  const guardInto = all("guardInto");
+  if (guardInto.length) out.guardInto = (g, self, zone, by) => guardInto.some((p) => p.guardInto!(g, self, zone, by));
+  const playRule = all("playRule");
+  if (playRule.length) {
+    out.playRule = (g, self, side, zone, card) => {
+      let blocked = false;
+      let costDelta = 0;
+      let any = false;
+      for (const p of playRule) {
+        const rule = p.playRule!(g, self, side, zone, card);
+        if (!rule) continue;
+        any = true;
+        if (rule.blocked) blocked = true;
+        costDelta += rule.costDelta ?? 0;
+      }
+      if (!any) return null;
+      return { ...(blocked ? { blocked } : {}), ...(costDelta ? { costDelta } : {}) };
+    };
+  }
+  const tieBreak = all("tieBreak");
+  if (tieBreak.length) {
+    out.tieBreak = (g, self, zone) => {
+      for (const p of tieBreak) {
+        const side = p.tieBreak!(g, self, zone);
+        if (side) return side;
+      }
+      return null;
+    };
+  }
+  const hides = all("hides");
+  if (hides.length) out.hides = (g, self, unit) => hides.some((p) => p.hides!(g, self, unit));
+  if (parts.some((p) => p.fixed)) out.fixed = true;
+  if (parts.some((p) => p.enterFull)) out.enterFull = true;
+  if (parts.some((p) => p.doublesOngoing)) out.doublesOngoing = true;
+  const caps = parts.map((p) => p.capOpponents).filter((c): c is number => c !== undefined);
+  if (caps.length) out.capOpponents = Math.min(...caps);
+  return out;
+}
+
+/**
+ * The effects of a match: the engine's own, with the cards that have specs using them instead
+ * («own» keeps the engine's own among them; «Nessun effetto»: no effect at all). Specs that do
+ * not check out are left aside: the card keeps its own effect.
+ */
+export function zoneEffectsWithSpecs(base: ZoneEffects, specs: Record<string, ZoneCardEffect> | undefined): ZoneEffects {
   if (!specs || Object.keys(specs).length === 0) return base;
   const out: ZoneEffects = { ...base };
   for (const [code, raw] of Object.entries(specs)) {
-    let spec: ZoneEffectSpec;
+    let list: ZoneEffectSpec[];
     try {
-      spec = checkZoneEffectSpec(raw);
+      list = checkZoneCardEffect(raw);
     } catch {
       continue;
     }
-    if (spec.template === "none") {
-      delete out[code];
-      continue;
+    const parts: ZoneEffect[] = [];
+    for (const spec of list) {
+      if (spec.template === "none") continue;
+      if (spec.template === ZONE_OWN_EFFECT) {
+        const own = base[code];
+        if (!own) continue;
+        const when = ZONE_CARD_PROPOSALS[code]?.when;
+        parts.push(list.length > 1 && when && !own.moment ? { ...own, moment: when } : own);
+        continue;
+      }
+      const template = zoneEffectTemplate(spec.template)!;
+      parts.push({ ...template.build(spec.params), moment: template.moment });
     }
-    const template = zoneEffectTemplate(spec.template)!;
-    out[code] = { ...template.build(spec.params), moment: template.moment };
+    if (parts.length === 0) delete out[code];
+    else out[code] = mergeZoneEffects(parts);
   }
   return out;
 }

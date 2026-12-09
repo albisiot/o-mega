@@ -104,7 +104,7 @@ import {
 import {
   ZONE_EFFECTS,
   ZoneChoiceNeeded,
-  checkZoneEffectSpec,
+  checkZoneCardEffect,
   drawZoneBotDeck,
   drawZonePool,
   drawZoneThreats,
@@ -2412,8 +2412,8 @@ type ZoneLoaded = {
   rules: ZoneRules;
   /** Characters drawn into each match for the effects that create cards. */
   poolSize: number;
-  /** The effects set in the EDITOR (zone_cards.effect), by card code; the others use the engine's own. */
-  effectSpecs: Map<string, ZoneEffectSpec>;
+  /** The effects set in the EDITOR (zone_cards.effect, one or more each), by card code; the others use the engine's own. */
+  effectSpecs: Map<string, ZoneEffectSpec[]>;
   families: AbilityFamilies;
   /** Every active character with its Costo and Presenza in this mode, by definition id. */
   cards: Map<string, ZoneDeckCard>;
@@ -2455,7 +2455,7 @@ async function loadZones(): Promise<ZoneLoaded> {
   const ranks = new Map((check(rarities) as { code: string; rank: number }[]).map((r) => [r.code, r.rank]));
   const cards = new Map<string, ZoneDeckCard>();
   const botPool: ZoneDeckCard[] = [];
-  const effectSpecs = new Map<string, ZoneEffectSpec>();
+  const effectSpecs = new Map<string, ZoneEffectSpec[]>();
   type ValueRow = {
     cost: number;
     presence: number;
@@ -2469,7 +2469,7 @@ async function loadZones(): Promise<ZoneLoaded> {
     cards.set(d.id, card);
     if (row.effect !== null && row.effect !== undefined) {
       try {
-        effectSpecs.set(d.code, checkZoneEffectSpec(row.effect));
+        effectSpecs.set(d.code, checkZoneCardEffect(row.effect));
       } catch (error) {
         // A spec the engine does not take (an old template, a value out of range): the card keeps its own effect.
         console.warn(`zone effect of ${d.code} left aside: ${(error as Error).message}`);
@@ -2543,7 +2543,7 @@ async function startZones(userId: string, body: Record<string, unknown>) {
     pool: drawZonePool(rng, loaded.botPool, loaded.poolSize),
   };
   // The EDITOR's effects of the cards of this match, kept with it (an edit never changes a match under way).
-  const specs: Record<string, ZoneEffectSpec> = {};
+  const specs: Record<string, ZoneEffectSpec[]> = {};
   for (const card of [...setup.decks.a, ...setup.decks.b, ...(setup.pool ?? [])]) {
     const spec = loaded.effectSpecs.get(card.code);
     if (spec) specs[card.code] = spec;

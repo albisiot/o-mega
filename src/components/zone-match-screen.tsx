@@ -9,8 +9,8 @@
 // gives way to the options; «Visti» lists what the player's effects have shown them.
 
 import { useState, type MouseEvent, type ReactNode } from "react";
-import type { Side, ZoneChoice, ZonePlay, ZoneView, ZoneViewHandCard, ZoneViewUnit } from "@o-mega/game-engine";
-import { ZoneEffectText, ZoneMomentBar } from "@/components/zone-moment";
+import type { Side, ZoneChoice, ZoneEffectPart, ZonePlay, ZoneView, ZoneViewHandCard, ZoneViewUnit } from "@o-mega/game-engine";
+import { momentsOf, ZoneEffectParts, ZoneMomentBar } from "@/components/zone-moment";
 import { TUTORIAL_ABILITIES } from "@/config/tutorial";
 import { describeZoneChange, describeZoneIntel, describeZoneLine, zoneArtUrl, type ZoneCardInfo, type ZoneThreatInfo } from "@/lib/zones";
 
@@ -172,7 +172,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
                         token={null}
                         presence={card.presence}
                         rarity={cardOf(card.code)?.rarity}
-                        moment={cardOf(card.code)?.moment}
+                        moment={momentsOf(cardOf(card.code)?.parts)}
                         pending
                         onClick={(event) => {
                           event.stopPropagation();
@@ -212,7 +212,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
               (focused.effect ? (
                 <span>
                   {" "}
-                  — <ZoneEffectText moment={focused.moment} text={focused.effect} />
+                  — <ZoneEffectParts parts={focused.parts} />
                 </span>
               ) : (
                 <span className="text-faint"> — Nessun effetto.</span>
@@ -263,7 +263,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
       ) : choice ? (
         <ChoicePanel choice={choice} busy={busy} nameOf={nameOf} threatName={threatName} effectOf={(code) => {
             const card = cardOf(code);
-            return card?.effect ? { text: card.effect, moment: card.moment } : null;
+            return card && card.parts.length > 0 ? card.parts : null;
           }} onAnswer={(answer) => onAnswer?.(answer)} />
       ) : (
         <>
@@ -293,7 +293,7 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
                     <span className="absolute right-0 top-[42px] flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-black bg-white px-0.5 text-[11px] font-black leading-none text-black">
                       {h.presence}
                     </span>
-                    <ZoneMomentBar moment={info?.moment} className="mx-0.5 mt-0.5" />
+                    <ZoneMomentBar moment={momentsOf(info?.parts)} className="mx-0.5 mt-0.5" />
                     <span className="truncate pt-0.5 text-center text-[9px] font-bold leading-3">{info?.name ?? h.code}</span>
                   </button>
                 </li>
@@ -382,7 +382,7 @@ function ChoicePanel({
   busy: boolean;
   nameOf: (code: string) => string;
   threatName: (id: string) => string;
-  effectOf: (code: string) => { text: string; moment: string | null } | null;
+  effectOf: (code: string) => ZoneEffectPart[] | null;
   onAnswer: (answer: number) => void;
 }) {
   const effect = choice.source ? effectOf(choice.source) : null;
@@ -394,7 +394,7 @@ function ChoicePanel({
         <h2 className="font-display text-lg uppercase leading-6">{choice.source ? nameOf(choice.source) : "Un tuo effetto"}: scegli</h2>
         {effect && (
           <p className="line-clamp-2 text-[11px] leading-[14px] text-muted">
-            <ZoneEffectText moment={effect.moment} text={effect.text} />
+            <ZoneEffectParts parts={effect} />
           </p>
         )}
       </div>
@@ -460,7 +460,7 @@ function Slots({
         presence={u.presence}
         covered={u.covered}
         rarity={u.code ? cardOf(u.code)?.rarity : undefined}
-        moment={u.code ? cardOf(u.code)?.moment : undefined}
+        moment={u.code ? momentsOf(cardOf(u.code)?.parts) : undefined}
         fresh={u.turn === lastTurn}
         silenced={u.silenced}
         foe={u.side === "b"}
@@ -506,8 +506,8 @@ function MiniCard({
   /** Face down: an effect of the other side hides it. */
   covered?: boolean;
   rarity?: string;
-  /** When its effect acts: a bar of that colour along the bottom, as on the cards in hand. */
-  moment?: string | null;
+  /** When its effects act: a bar of those colours along the bottom, as on the cards in hand. */
+  moment?: (string | null)[];
   fresh?: boolean;
   silenced?: boolean;
   pending?: boolean;
@@ -548,7 +548,7 @@ function MiniCard({
           {activating ? "ON" : "A"}
         </span>
       )}
-      {!covered && moment && <ZoneMomentBar moment={moment} className={`absolute bottom-[3px] left-[3px] right-[19px] ring-1 ring-black ${silenced ? "grayscale" : ""}`} />}
+      {!covered && moment && moment.some(Boolean) && <ZoneMomentBar moment={moment} className={`absolute bottom-[3px] left-[3px] right-[19px] ring-1 ring-black ${silenced ? "grayscale" : ""}`} />}
       <span className="absolute bottom-0 right-0 min-w-4 rounded-tl-sm bg-white px-0.5 text-center text-[10px] font-black leading-4 text-black">{presence ?? "?"}</span>
     </span>
   );

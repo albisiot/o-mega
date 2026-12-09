@@ -258,6 +258,26 @@ begin
   exception when others then
     assert sqlerrm = 'invalid_request', sqlerrm;
   end;
+  perform public.admin_save_zone_effect(v_def, '[{"template": "own"}, {"template": "arrive_draw", "params": {"count": 2}}]'::jsonb);
+  assert (select jsonb_array_length(effect) from public.zone_cards where definition_id = v_def) = 2, 'two effects saved';
+  begin
+    perform public.admin_save_zone_effect(v_def, '[]'::jsonb);
+    assert false, 'an empty list';
+  exception when others then
+    assert sqlerrm = 'invalid_request', sqlerrm;
+  end;
+  begin
+    perform public.admin_save_zone_effect(v_def, '[{"template": "own"}, {"template": "own"}, {"template": "own"}, {"template": "own"}]'::jsonb);
+    assert false, 'four effects';
+  exception when others then
+    assert sqlerrm = 'invalid_request', sqlerrm;
+  end;
+  begin
+    perform public.admin_save_zone_effect(v_def, '[{"template": "arrive_draw"}, "own"]'::jsonb);
+    assert false, 'a list item that is no object';
+  exception when others then
+    assert sqlerrm = 'invalid_request', sqlerrm;
+  end;
   perform public.admin_save_zone_effect(v_def, null);
   assert (select effect from public.zone_cards where definition_id = v_def) is null, 'back to the engine''s effect';
 end $$;

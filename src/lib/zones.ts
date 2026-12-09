@@ -6,13 +6,12 @@
 // (zone_cards.effect, zones-templates.ts).
 
 import {
-  checkZoneEffectSpec,
-  describeZoneEffectSpec,
-  zoneEffectSpecMoment,
-  ZONE_CARD_PROPOSALS,
+  checkZoneCardEffect,
+  describeZoneCardEffect,
   type ZoneChoice,
   type ZoneChoiceChange,
   type ZoneChoiceUnit,
+  type ZoneEffectPart,
   type ZoneEffectSpec,
   type ZoneIntel,
   type ZonePlay,
@@ -33,31 +32,28 @@ export type ZoneCardInfo = {
   faction: string;
   cost: number;
   presence: number;
-  /** The effect's text; null for a character without one. */
+  /** The effects' texts, one after the other; null for a character without one. */
   effect: string | null;
-  /** When the effect acts (zone-moment.tsx); null without one. */
-  moment: string | null;
-  /** The effect an admin set in the EDITOR; null: the engine's own (ZONE_CARD_PROPOSALS). */
-  effectSpec: ZoneEffectSpec | null;
+  /** Each effect with when it acts (zone-moment.tsx), in order; empty without one. */
+  parts: ZoneEffectPart[];
+  /** The effects an admin set in the EDITOR; null: the engine's own (ZONE_CARD_PROPOSALS). */
+  effectSpec: ZoneEffectSpec[] | null;
 };
 
-/** When a card's effect acts: the EDITOR's template, or the engine's own; null without an effect. */
-export function zoneMomentOf(code: string, spec: ZoneEffectSpec | null): string | null {
-  if (spec) {
-    const moment = zoneEffectSpecMoment(spec);
-    return moment === "none" ? null : moment;
-  }
-  return ZONE_CARD_PROPOSALS[code]?.when ?? null;
-}
-
-/** The spec saved in zone_cards.effect, if the engine takes it (else the card keeps its own effect, as on the server). */
-function specOf(value: unknown): ZoneEffectSpec | null {
+/** The specs saved in zone_cards.effect, if the engine takes them (else the card keeps its own effect, as on the server). */
+function specOf(value: unknown): ZoneEffectSpec[] | null {
   if (value === null || value === undefined) return null;
   try {
-    return checkZoneEffectSpec(value);
+    return checkZoneCardEffect(value);
   } catch {
     return null;
   }
+}
+
+/** A card's texts and their moments, with the EDITOR's specs or its own effect. */
+export function zoneEffectInfo(code: string, specs: ZoneEffectSpec[] | null): { effect: string | null; parts: ZoneEffectPart[] } {
+  const parts = describeZoneCardEffect(code, specs);
+  return { effect: parts.length > 0 ? parts.map((p) => p.text).join(" ") : null, parts };
 }
 
 /** One owned copy of a character with its values: what the player can put in the deck. */
@@ -95,8 +91,7 @@ export async function fetchZoneCatalog(): Promise<ZoneCatalog> {
       faction: d.faction,
       cost: row.cost,
       presence: row.presence,
-      effect: spec ? describeZoneEffectSpec(spec) : (ZONE_CARD_PROPOSALS[d.code]?.text ?? null),
-      moment: zoneMomentOf(d.code, spec),
+      ...zoneEffectInfo(d.code, spec),
       effectSpec: spec,
     };
     byCode.set(d.code, info);
@@ -166,9 +161,13 @@ export async function saveZoneCard(definitionId: string, cost: number, presence:
   if (error) throw error;
 }
 
-/** EDITOR → Modalità a zone: an admin sets a character's effect (null: back to the engine's own). */
-export async function saveZoneEffect(definitionId: string, spec: ZoneEffectSpec | null): Promise<void> {
-  const { error } = await getSupabase().rpc("admin_save_zone_effect" as never, { p_definition: definitionId, p_effect: spec } as never);
+/**
+ * EDITOR → Modalità a zone: an admin sets a character's effects (null: back to the engine's own).
+ * One effect is saved as a single spec, the shape the server has always read.
+ */
+export async function saveZoneEffect(definitionId: string, specs: ZoneEffectSpec[] | null): Promise<void> {
+  const effect = specs && specs.length === 1 ? specs[0] : specs;
+  const { error } = await getSupabase().rpc("admin_save_zone_effect" as never, { p_definition: definitionId, p_effect: effect } as never);
   if (error) throw error;
 }
 

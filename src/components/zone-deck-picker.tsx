@@ -3,7 +3,7 @@
 // Modalità a zone (docs/ZONES.md): the deck of twelve different characters, picked from the
 // player's collection. A tap puts a character in or takes it out; «Mazzo automatico» fills it.
 
-import { ZoneEffectText, ZoneMomentBar } from "@/components/zone-moment";
+import { momentsOf, ZoneEffectParts, ZoneMomentBar } from "@/components/zone-moment";
 import { autoZoneDeck, zoneArtUrl, type ZoneOwnedCard } from "@/lib/zones";
 
 const RARITY_LETTERS: Record<string, string> = { delta: "Δ", gamma: "Γ", beta: "Β", alfa: "Α", omega: "Ω" };
@@ -65,7 +65,7 @@ export function ZoneDeckPicker({
                 <span className="relative h-11 w-9 shrink-0 overflow-hidden rounded-sm bg-black">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={zoneArtUrl(card.code)} alt="" className="h-full w-full object-cover object-[50%_18%]" />
-                  {card.moment && <ZoneMomentBar moment={card.moment} className="absolute bottom-[2px] left-[2px] right-[2px] ring-1 ring-black" />}
+                  {card.parts.length > 0 && <ZoneMomentBar moment={momentsOf(card.parts)} className="absolute bottom-[2px] left-[2px] right-[2px] ring-1 ring-black" />}
                 </span>
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-black bg-comic-yellow text-[13px] font-black text-black" aria-label={`Costo ${card.cost}`}>
                   {card.cost}
@@ -75,7 +75,7 @@ export function ZoneDeckPicker({
                     {card.name} <span className="font-bold text-faint">{RARITY_LETTERS[card.rarity] ?? ""}</span>
                   </span>
                   <span className="line-clamp-2 block text-[10px] leading-3 text-muted">
-                    {card.effect ? <ZoneEffectText moment={card.moment} text={card.effect} /> : "Nessun effetto."}
+                    {card.parts.length > 0 ? <ZoneEffectParts parts={card.parts} /> : "Nessun effetto."}
                   </span>
                 </span>
                 <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full border-2 border-black bg-white px-1 text-[13px] font-black text-black" aria-label={`Presenza ${card.presence}`}>

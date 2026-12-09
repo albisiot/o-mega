@@ -8,17 +8,17 @@
 // check the admin; matches under way keep their numbers and effects.
 
 import { useEffect, useState } from "react";
-import { checkZoneEffectSpec, describeZoneEffectSpec, ZONE_CARD_PROPOSALS, type ZoneEffectSpec } from "@o-mega/game-engine";
+import { checkZoneCardEffect, type ZoneEffectSpec } from "@o-mega/game-engine";
 import { useRequireSignedIn } from "@/components/auth-provider";
 import { BackLink } from "@/components/comic-parts";
 import { LoadingScreen } from "@/components/loading-screen";
 import { ZoneCardEditor, type ZoneCardDraft } from "@/components/zone-card-editor";
-import { ZoneEffectText, ZoneMomentBar } from "@/components/zone-moment";
+import { momentsOf, ZoneEffectParts, ZoneMomentBar } from "@/components/zone-moment";
 import { describeServerError } from "@/lib/errors";
 import { getSupabase } from "@/lib/supabase/client";
 import { useIsAdmin } from "@/lib/use-is-admin";
 import { useLockedScreen } from "@/lib/use-locked-screen";
-import { fetchZoneCatalog, saveZoneCard, saveZoneEffect, zoneArtUrl, zoneMomentOf } from "@/lib/zones";
+import { fetchZoneCatalog, saveZoneCard, saveZoneEffect, zoneArtUrl, zoneEffectInfo } from "@/lib/zones";
 
 const RARITIES = ["delta", "gamma", "beta", "alfa", "omega"] as const;
 const RARITY_NAMES: Record<string, string> = { delta: "Delta", gamma: "Gamma", beta: "Beta", alfa: "Alfa", omega: "Omega" };
@@ -30,12 +30,9 @@ type Row = {
   rarity: string;
   cost: number | null;
   presence: number | null;
-  /** The effect set here; null: the engine's own. */
-  effectSpec: ZoneEffectSpec | null;
+  /** The effects set here; null: the engine's own. */
+  effectSpec: ZoneEffectSpec[] | null;
 };
-
-/** The text on the card: the effect set here, or the engine's own. */
-const effectText = (row: Row) => (row.effectSpec ? describeZoneEffectSpec(row.effectSpec) : (ZONE_CARD_PROPOSALS[row.code]?.text ?? null));
 
 export default function ZoneValuesAdminPage() {
   useRequireSignedIn();
@@ -121,7 +118,7 @@ export default function ZoneValuesAdminPage() {
     setBusy(row.definitionId);
     setSheetMessage(null);
     try {
-      if (draft.effect) checkZoneEffectSpec(draft.effect);
+      if (draft.effect) checkZoneCardEffect(draft.effect);
       if (draft.cost !== row.cost || draft.presence !== row.presence) await saveZoneCard(row.definitionId, draft.cost, draft.presence);
       if (JSON.stringify(draft.effect) !== JSON.stringify(row.effectSpec)) await saveZoneEffect(row.definitionId, draft.effect);
       setRows((rows ?? []).map((r) => (r.definitionId === row.definitionId ? { ...r, cost: draft.cost, presence: draft.presence, effectSpec: draft.effect } : r)));
@@ -173,8 +170,7 @@ export default function ZoneValuesAdminPage() {
             const cost = draft?.cost ?? (row.cost === null ? "" : String(row.cost));
             const presence = draft?.presence ?? (row.presence === null ? "" : String(row.presence));
             const changed = draft !== undefined;
-            const effect = effectText(row);
-            const moment = zoneMomentOf(row.code, row.effectSpec);
+            const { parts } = zoneEffectInfo(row.code, row.effectSpec);
             const setDraft = (field: "cost" | "presence", value: string) =>
               setDrafts({ ...drafts, [row.definitionId]: { cost, presence, [field]: value.replace(/\D/g, "").slice(0, 2) } });
             return (
@@ -182,7 +178,7 @@ export default function ZoneValuesAdminPage() {
                 <span className="relative h-11 w-9 shrink-0 overflow-hidden rounded-sm bg-black">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={zoneArtUrl(row.code)} alt="" className="h-full w-full object-cover object-[50%_18%]" />
-                  {effect && moment && <ZoneMomentBar moment={moment} className="absolute bottom-[2px] left-[2px] right-[2px] ring-1 ring-black" />}
+                  {parts.length > 0 && <ZoneMomentBar moment={momentsOf(parts)} className="absolute bottom-[2px] left-[2px] right-[2px] ring-1 ring-black" />}
                 </span>
                 <button
                   type="button"
@@ -198,7 +194,7 @@ export default function ZoneValuesAdminPage() {
                   </span>
                   <span className="line-clamp-2 block text-[10px] leading-3 text-muted">
                     {row.effectSpec && <span className="mr-1 rounded-sm bg-comic-cyan px-0.5 text-[8px] font-black uppercase text-black">mod.</span>}
-                    {effect ? <ZoneEffectText moment={moment} text={effect} /> : "Nessun effetto."}
+                    {parts.length > 0 ? <ZoneEffectParts parts={parts} /> : "Nessun effetto."}
                   </span>
                 </button>
                 <label className="flex shrink-0 flex-col items-center text-[9px] font-bold uppercase leading-3 text-faint">

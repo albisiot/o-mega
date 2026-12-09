@@ -7,11 +7,16 @@ import { ZONE_EFFECTS } from "./zones-effects.ts";
 import { isZoneMatchOver, playZoneTurn, replayZoneMatch, startZoneMatch, zoneView, type ZoneDeckCard, type ZoneMatchSetup, type ZoneTurnInput } from "./zones-match.ts";
 import { ZoneChoiceNeeded } from "./zones-choice.ts";
 import {
+  checkZoneCardEffect,
   checkZoneEffectSpec,
   defaultZoneParams,
+  describeZoneCardEffect,
   describeZoneEffectSpec,
+  mergeZoneEffects,
   ZONE_EFFECT_TEMPLATES,
+  ZONE_MAX_CARD_EFFECTS,
   zoneEffectsWithSpecs,
+  type ZoneCardEffect,
   type ZoneEffectSpec,
 } from "./zones-templates.ts";
 
@@ -27,7 +32,7 @@ const deck = (prefix: string): ZoneDeckCard[] =>
   Array.from({ length: 12 }, (_, i) => ({ ...card(`${prefix}${i}`, (i % 6) + 1, (i % 6) + 2, ["heroes", "villains", "neutrals"][i % 3]), definitionId: `${prefix}${i}` }));
 const spec = (template: string, params: Record<string, number | string> = {}): ZoneEffectSpec => checkZoneEffectSpec({ template, params });
 
-function game(specs: Record<string, ZoneEffectSpec>): ZoneGame {
+function game(specs: Record<string, ZoneCardEffect>): ZoneGame {
   return createZoneGame({
     rules: RULES,
     threats: THREATS,
@@ -167,5 +172,82 @@ describe("the EDITOR's effect templates", () => {
     resolveZoneTurn(m.g, { a: [{ hid: cheap.hid, zone: 0 }], b: [] });
     const u = m.g.s.units.find((x) => x.side === "a")!;
     expect(computeBoard(m.g).presence.get(u.uid)).toBe(cheap.card.presence + 5 + 1);
+  });
+
+  describe("more than one effect on a card", () => {
+    it("checks the list: 1 to the most, «none» alone, «own» once, one activation and one objective", () => {
+      expect(checkZoneCardEffect({ template: "arrive_draw" })).toEqual([{ template: "arrive_draw", params: { count: 1 } }]);
+      expect(checkZoneCardEffect([{ template: "own" }, { template: "arrive_draw", params: { count: 2 } }])).toEqual([
+        { template: "own", params: {} },
+        { template: "arrive_draw", params: { count: 2 } },
+      ]);
+      expect(() => checkZoneCardEffect([])).toThrow();
+      expect(() => checkZoneCardEffect(Array.from({ length: ZONE_MAX_CARD_EFFECTS + 1 }, () => ({ template: "arrive_draw" })))).toThrow();
+      expect(() => checkZoneCardEffect([{ template: "none" }, { template: "arrive_draw" }])).toThrow();
+      expect(() => checkZoneCardEffect([{ template: "own" }, { template: "own" }])).toThrow();
+      expect(() => checkZoneCardEffect([{ template: "own", params: { amount: 1 } }])).toThrow();
+      expect(() => checkZoneCardEffect([{ template: "activate_draw" }, { template: "activate_charge" }])).toThrow();
+      expect(() => checkZoneCardEffect([{ template: "objective" }, { template: "objective" }])).toThrow();
+      expect(() => checkZoneCardEffect([{ template: "arrive_draw" }, { template: "nope" }])).toThrow();
+    });
+
+    it("writes one text per effect, with its moment; «own» is the card's own text", () => {
+      expect(describeZoneCardEffect("P002", null)).toEqual([{ moment: "arrive", text: "Togli 1 Presenza a una carta avversaria in questo quartiere e dalla a questa carta." }]);
+      const parts = describeZoneCardEffect("P002", checkZoneCardEffect([{ template: "own" }, { template: "ongoing_self", params: { amount: 2, cond: "always" } }]));
+      expect(parts.map((p) => p.moment)).toEqual(["arrive", "ongoing"]);
+      expect(parts[1].text).toBe("+2 Presenza.");
+      expect(describeZoneCardEffect("P002", checkZoneCardEffect({ template: "none" }))).toEqual([]);
+    });
+
+    it("runs every effect: the card's own and the added ones", () => {
+      const g = game({
+        TWO: [spec("arrive_presence", { target: "self", amount: 3 }), spec("ongoing_self", { amount: 2, cond: "always" })],
+      });
+      startZoneTurn(g);
+      const two = place(g, "a", 0, card("TWO", 1, 1));
+      g.fx.TWO.arrive!(g, two);
+      // 1 + 3 (arrival) + 2 (Sempre) + 1 of affinity.
+      expect(computeBoard(g).presence.get(two.uid)).toBe(1 + 3 + 2 + 1);
+      expect(g.fx.TWO.moment).toBe("ongoing");
+
+      const fx = zoneEffectsWithSpecs(ZONE_EFFECTS, { P002: [spec("arrive_draw", { count: 1 }), { template: "own", params: {} }] });
+      const own = ZONE_EFFECTS.P002.arrive!;
+      expect(fx.P002).not.toBe(ZONE_EFFECTS.P002);
+      expect(fx.P002.arrive).toBeDefined();
+      expect(own).toBeDefined();
+      // «own» alone is the engine's own effect, unchanged.
+      expect(zoneEffectsWithSpecs(ZONE_EFFECTS, { P002: [{ template: "own", params: {} }] }).P002).toBe(ZONE_EFFECTS.P002);
+    });
+
+    it("merges the rules: guards, losses, play rules, tie-breaks, caps", () => {
+      const merged = mergeZoneEffects([
+        { guardLoss: (_g, _s, _t, d) => d + 1, playRule: () => ({ costDelta: -1 }), capOpponents: 5, tieBreak: () => null },
+        { guardLoss: (_g, _s, _t, d) => d * 2, playRule: () => ({ costDelta: -1 }), capOpponents: 3, tieBreak: () => "b", fixed: true },
+      ]);
+      const g = game({});
+      const u = place(g, "a", 0, card("X", 1, 1));
+      expect(merged.guardLoss!(g, u, u, -3, "b")).toBe((-3 + 1) * 2);
+      expect(merged.playRule!(g, u, "a", 0, card("Y", 1, 1))).toEqual({ costDelta: -2 });
+      expect(merged.capOpponents).toBe(3);
+      expect(merged.tieBreak!(g, u, 0)).toBe("b");
+      expect(merged.fixed).toBe(true);
+      expect(merged.arrive).toBeUndefined();
+    });
+
+    it("plays whole matches with three effects on every card", () => {
+      const a = deck("A");
+      const b = deck("B");
+      const three = [spec("arrive_draw"), spec("ongoing_self", { amount: 1, cond: "winning" }), spec("activate_charge")];
+      const setup: ZoneMatchSetup = {
+        rules: RULES, threats: THREATS, spareThreats: [], families: FAMILIES, decks: { a, b }, pool: [card("POOL1", 2, 3)],
+        effects: Object.fromEntries([...a, ...b].map((c) => [c.code, three])),
+      };
+      const m = startZoneMatch(setup, 5, {});
+      let guard = 0;
+      while (!isZoneMatchOver(m) && guard++ < 12) {
+        playZoneTurn(m, chooseZoneBotPlays(m.g, "a", mulberry32(guard)), [], chooseZoneBotActivations(m.g, "a"));
+      }
+      expect(isZoneMatchOver(m)).toBe(true);
+    });
   });
 });

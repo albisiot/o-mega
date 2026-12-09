@@ -15,6 +15,8 @@
 //   /prova-zone/?s=guida      the players' guide (also -effetti, -parole for its other tabs)
 //   /prova-zone/?s=scheda     EDITOR → Quartieri: Postilla's sheet with its own effect
 //   /prova-zone/?s=scheda-mod the same sheet with an effect built from a template
+//   /prova-zone/?s=scheda-piu the same sheet with three effects: its own and two built here
+// Raster (P095) has two effects everywhere here (its own and one added), to see a card with more.
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -22,6 +24,7 @@ import {
   ZONE_CARD_PROPOSALS,
   ZONE_EFFECTS,
   ZoneChoiceNeeded,
+  checkZoneCardEffect,
   checkZoneEffectSpec,
   chooseZoneBotPlays,
   drawZoneBotDeck,
@@ -31,6 +34,7 @@ import {
   zoneView,
   type ZoneChoice,
   type ZoneDeckCard,
+  type ZoneEffectSpec,
   type ZoneMatchSetup,
   type ZonePlay,
   type ZoneTurnInput,
@@ -42,7 +46,7 @@ import { ZoneMatchScreen } from "@/components/zone-match-screen";
 import { ZoneRulesSheet } from "@/components/zone-rules";
 import { balance } from "@/config/balance";
 import { useLockedScreen } from "@/lib/use-locked-screen";
-import type { ZoneCardInfo, ZoneOwnedCard, ZoneThreatInfo } from "@/lib/zones";
+import { zoneEffectInfo, type ZoneCardInfo, type ZoneOwnedCard, type ZoneThreatInfo } from "@/lib/zones";
 
 const FAMILIES = { FOR: "body", VEL: "body", RES: "body", INT: "mind", VOL: "mind", PER: "mind", ENE: "power", MAG: "power", PSI: "power", COM: "craft", TEC: "craft", FUR: "craft" };
 const RANK: Record<string, number> = { delta: 1, gamma: 2, beta: 3, alfa: 4, omega: 5 };
@@ -89,6 +93,11 @@ const THREATS = [
   { id: "t-extra", name: "Golem di cemento", level: 5, abilities: ["FOR", "RES", "ENE", "COM", "VOL"] },
 ];
 
+/** The EDITOR's effects of this page: Raster keeps its own and gets a «Sempre» one more. */
+const SPECS: Record<string, ZoneEffectSpec[]> = {
+  P095: checkZoneCardEffect([{ template: "own" }, { template: "ongoing_self", params: { amount: 1, cond: "winning" } }]),
+};
+
 const CARDS: ZoneOwnedCard[] = CHARACTERS.map(([code, name, faction, rarity]) => ({
   instanceId: `i-${code}`,
   definitionId: `d-${code}`,
@@ -98,9 +107,8 @@ const CARDS: ZoneOwnedCard[] = CHARACTERS.map(([code, name, faction, rarity]) =>
   rarity,
   cost: ZONE_CARD_PROPOSALS[code].cost,
   presence: ZONE_CARD_PROPOSALS[code].presence,
-  effect: ZONE_CARD_PROPOSALS[code].text,
-  moment: ZONE_CARD_PROPOSALS[code].when,
-  effectSpec: null,
+  ...zoneEffectInfo(code, SPECS[code] ?? null),
+  effectSpec: SPECS[code] ?? null,
 })).sort((x, y) => x.cost - y.cost || x.code.localeCompare(y.code));
 const BY_CODE = new Map<string, ZoneCardInfo>(CARDS.map((c) => [c.code, c]));
 const DECK_CARDS: ZoneDeckCard[] = CHARACTERS.map(([code, , faction, rarity, stats]) => ({
@@ -126,6 +134,7 @@ function newMatch(definitionIds: string[], seed: number, botCodes?: string[]): L
     spareThreats: THREATS.slice(3).map(({ id, level, abilities }) => ({ id, level, abilities })),
     families: FAMILIES,
     decks: { a, b: botCodes ? botCodes.map((code) => DECK_CARDS.find((c) => c.code === code)!) : drawZoneBotDeck(rng, DECK_CARDS, a) },
+    effects: SPECS,
   };
   return { setup, seed, turns: [], pending: null };
 }
@@ -190,6 +199,7 @@ const SCENES: Record<string, () => { deck: string[]; local: Local } | null> = {
   "guida-parole": () => null,
   scheda: () => null,
   "scheda-mod": () => null,
+  "scheda-piu": () => null,
 };
 
 function Scene() {
@@ -212,8 +222,13 @@ function Scene() {
     );
   }
 
-  if (scene === "scheda" || scene === "scheda-mod") {
-    const effect = scene === "scheda-mod" ? checkZoneEffectSpec({ template: "ongoing_foes", params: { amount: 2, scope: "here", cond: "losing" } }) : null;
+  if (scene.startsWith("scheda")) {
+    const effect =
+      scene === "scheda-mod"
+        ? [checkZoneEffectSpec({ template: "ongoing_foes", params: { amount: 2, scope: "here", cond: "losing" } })]
+        : scene === "scheda-piu"
+          ? checkZoneCardEffect([{ template: "own" }, { template: "end_grow" }, { template: "activate_draw" }])
+          : null;
     return (
       <main className="game-shell relative">
         <ZoneCardEditor
