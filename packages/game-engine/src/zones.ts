@@ -71,7 +71,7 @@ export type ZoneUnit = {
  * every end of turn while in the hand (Death Dealer); «doom»: discarded at the end of a later turn
  * if still in the hand (Hardball); «brand»: when played, its unit keeps `memo.brandedBy` (Brand).
  */
-export type ZoneHandMark = { kind: "poison" | "doom" | "brand"; source: number; amount: number; turn: number };
+export type ZoneHandMark = { kind: "poison" | "doom" | "brand" | "double"; source: number; amount: number; turn: number };
 
 export type ZoneHandCard = {
   hid: number;
@@ -104,7 +104,7 @@ export type ZoneMark =
    * or «bounce» (back to the hand, a 0 token in its place): after its arrival. `source`: the unit
    * that left it, which it never hits.
    */
-  | { kind: "next_card"; side: Side; zone: number | null; turn: number | null; count: number | null; what: "zero" | "boost" | "eliminate" | "bounce" | "free"; delta: number; source: number }
+  | { kind: "next_card"; side: Side; zone: number | null; turn: number | null; count: number | null; what: "zero" | "boost" | "eliminate" | "bounce" | "free" | "numbers"; delta: number; source: number }
   /** `side`'s next activation (not of `source`) acts twice. */
   | { kind: "double_activation"; side: Side; source: number };
 
@@ -148,7 +148,8 @@ export type ZoneSideState = {
   counts?: Record<string, number>;
 };
 
-export type ZoneDistrict = { threat: Threat; revealed: boolean; silenced: boolean };
+/** `destroyed`: nobody plays or moves there any more and nobody leads it (destroyZone). */
+export type ZoneDistrict = { threat: Threat; revealed: boolean; silenced: boolean; destroyed?: boolean };
 
 export type ZoneState = {
   rules: ZoneRules;
@@ -270,6 +271,16 @@ export type ZoneEffect = {
   wrapsDistricts?: boolean;
   /** «In mano», at the end of every turn it stays in its owner's hand (Toxin, Husk). */
   handEndTurn?: (g: ZoneGame, side: Side, entry: ZoneHandCard) => void;
+  /**
+   * A rule for everybody while it is in play: «convert» the first card that would be eliminated each
+   * turn changes side instead (Anti-Venom); «failed_side» a card that can't change side is eliminated
+   * (Daniel Whitehall); «halves» every doubling halves instead (Jakarra); «own»/«foe» the effects that
+   * hit both sides hit only its side / the other one (Origin, Unbeing); «random_here» its side's
+   * random picks prefer its district (War Machine); «hand_strongest» effects from its district that
+   * pick a card of its side's hand pick the strongest (Hellcat); «covered_room» its side's covered
+   * cards take no room (Namorita).
+   */
+  rule?: "convert" | "failed_side" | "halves" | "own" | "foe" | "random_here" | "hand_strongest" | "covered_room";
   /** «Mentre è nella tua mano»: hears every event, like `react` for the units in play (Nyx, Luna). */
   handReact?: (g: ZoneGame, side: Side, entry: ZoneHandCard, event: ZoneEvent) => void;
   /** «In mano»: how this card's own Costo changes while it is in its owner's hand (CSV: Khonshu, Husk). */
@@ -492,6 +503,30 @@ function activeEffects(g: ZoneGame): [ZoneUnit, ZoneEffect][] {
   return out;
 }
 
+/** The units in play with an active `rule` of that kind (ZoneEffect.rule). */
+export function ruleHolders(g: ZoneGame, rule: NonNullable<ZoneEffect["rule"]>): ZoneUnit[] {
+  return activeEffects(g).filter(([, e]) => e.rule === rule).map(([u]) => u);
+}
+
+/** The sides an effect that hits both sides hits now (Origin: only its side; Unbeing: only the other). */
+export function symmetricSides(g: ZoneGame): Side[] {
+  const own = ruleHolders(g, "own")[0];
+  if (own) return [own.side];
+  const foe = ruleHolders(g, "foe")[0];
+  return foe ? [otherSide(foe.side)] : [...SIDES];
+}
+
+/** Whether a doubling of Presenza halves instead (Jakarra). */
+export function doublingHalves(g: ZoneGame): boolean {
+  return ruleHolders(g, "halves").length > 0;
+}
+
+/** Whether an effect acting now, picking a card of `side`'s hand, must pick the strongest (Hellcat). */
+export function handPickForced(g: ZoneGame, side: Side): boolean {
+  const src = g.acting;
+  return !!src && src.side !== side && ruleHolders(g, "hand_strongest").some((u) => u.side === side && u.zone === src.zone);
+}
+
 export function hasFamily(unit: ZoneUnit, family: string): boolean {
   return unit.allFamilies || unit.family === family;
 }
@@ -502,7 +537,12 @@ export function threatRequires(g: ZoneGame, zone: number, ability: string): bool
 }
 
 export function freeSlots(g: ZoneGame, zone: number, side: Side): number {
-  return g.s.rules.slots - unitsIn(g, zone, side).length;
+  if (g.s.districts[zone]?.destroyed) return 0;
+  const units = unitsIn(g, zone, side);
+  const free = g.s.rules.slots - units.length;
+  // Namorita: covered cards take no room (only worth checking when the district looks full).
+  if (free > 0 || !ruleHolders(g, "covered_room").some((u) => u.side === side)) return free;
+  return g.s.rules.slots - units.filter((u) => !isHiddenFrom(g, u, otherSide(side))).length;
 }
 
 export function affinityOf(g: ZoneGame, unit: ZoneUnit): number {
@@ -537,9 +577,12 @@ export function computeBoard(g: ZoneGame): ZoneBoard {
   const effects = activeEffects(g);
   const contrib = new Map<number, number>();
   const doublers = effects.filter(([, e]) => e.doublesOngoing).map(([u]) => u);
+  const symOwn = effects.find(([, e]) => e.rule === "own")?.[0];
+  const symFoe = effects.find(([, e]) => e.rule === "foe")?.[0];
+  const sym: Side[] = symOwn ? [symOwn.side] : symFoe ? [otherSide(symFoe.side)] : [...SIDES];
   for (const [src, e] of effects) {
     if (!e.ongoing) continue;
-    const factor = doublers.some((d) => d !== src && d.side === src.side && d.zone === src.zone) ? 2 : 1;
+    const factor = (doublers.some((d) => d !== src && d.side === src.side && d.zone === src.zone) ? 2 : 1) * (src.memo.ongoingTwice ? 2 : 1);
     e.ongoing(g, src, (target, delta) => {
       let d = delta * factor;
       if (d < 0) d = guardedLoss(g, target, d, src.side);
@@ -552,7 +595,7 @@ export function computeBoard(g: ZoneGame): ZoneBoard {
     let p = fixed ? u.base : basePresence(g, u) + (contrib.get(u.uid) ?? 0);
     for (const [src, e] of effects) {
       if (e.capOpponents !== undefined && src.zone === u.zone && src.side !== u.side) p = Math.min(p, e.capOpponents);
-      if (e.nullifies && src.zone === u.zone && (e.nullifies === "all" || src.side !== u.side)) p = 0;
+      if (e.nullifies && src.zone === u.zone && (e.nullifies === "all" ? sym.includes(u.side) : src.side !== u.side)) p = 0;
     }
     presence.set(u.uid, Math.max(0, p));
   }
@@ -595,6 +638,7 @@ export function zoneTotal(g: ZoneGame, zone: number, side: Side): number {
 /** Who holds each district now: more Presenza, or a tie rule; null: nobody. */
 export function zoneLeaders(g: ZoneGame, board = computeBoard(g)): (Side | null)[] {
   return board.totals.map((t, zone) => {
+    if (g.s.districts[zone]?.destroyed) return null;
     const leader = leaderOf(g, t, zone);
     return leader && board.barred?.[zone].includes(leader) ? null : leader;
   });
@@ -660,7 +704,21 @@ export function log(g: ZoneGame, text: string, uid?: number): void {
 
 /** One item of `list` at random (the game's own RNG, so the server's replay picks the same); null if empty. */
 export function atRandom<T>(g: ZoneGame, list: T[]): T | null {
-  return list.length === 0 ? null : list[Math.floor(g.rng() * list.length)];
+  if (list.length === 0) return null;
+  const pick = preferredPicks(g, list);
+  return pick[Math.floor(g.rng() * pick.length)];
+}
+
+/** War Machine: while a card acts, its side's random picks of units or districts prefer the machine's district. */
+function preferredPicks<T>(g: ZoneGame, list: T[]): T[] {
+  const src = g.acting;
+  if (!src || list.length < 2) return list;
+  const here = ruleHolders(g, "random_here").find((u) => u.side === src.side);
+  if (!here) return list;
+  const zoneOf = (x: unknown) =>
+    typeof x === "number" ? (x < g.s.districts.length ? x : null) : x && typeof x === "object" && "uid" in x && "zone" in x ? (x as ZoneUnit).zone : null;
+  const fit = list.filter((x) => zoneOf(x) === here.zone);
+  return fit.length > 0 ? fit : list;
 }
 
 /** Keeps what `side` has just seen (ZoneIntel). */
@@ -736,6 +794,12 @@ function removeUnit(g: ZoneGame, unit: ZoneUnit): void {
 /** Eliminates a unit unless something protects it. Returns whether it happened. */
 export function eliminate(g: ZoneGame, target: ZoneUnit, by: Side | null): boolean {
   if (!isInPlay(g, target) || guarded(g, "eliminate", target, by)) return false;
+  for (const holder of ruleHolders(g, "convert")) {
+    // The first card each turn: the holder remembers the turn before trying, so a failure can't loop.
+    if (holder.memo.convertTurn === g.s.turn) continue;
+    holder.memo.convertTurn = g.s.turn;
+    if (changeSide(g, target, holder.side)) return false;
+  }
   const zone = target.zone;
   const wasActive = isActive(g, target);
   removeUnit(g, target);
@@ -918,11 +982,33 @@ export function exileCard(g: ZoneGame, side: Side, card: ZoneCard): boolean {
   return true;
 }
 
+/**
+ * «Distrugge il quartiere»: every card there is eliminated (protections don't count), and from now on
+ * nobody plays or moves there and nobody leads it.
+ */
+export function destroyZone(g: ZoneGame, zone: number, by: Side | null): void {
+  const d = g.s.districts[zone];
+  if (!d || d.destroyed) return;
+  d.destroyed = true;
+  log(g, `Il quartiere ${zone + 1} è distrutto`);
+  for (const u of unitsIn(g, zone).sort((x, y) => x.order - y.order)) {
+    const wasActive = isActive(g, u);
+    removeUnit(g, u);
+    if (u.code) g.s.sides[u.side].eliminated.push(u);
+    if (by !== null && by !== u.side) u.memo.lostTurn = g.s.turn;
+    emit(g, { type: "left", unit: u, from: zone });
+    emit(g, { type: "eliminated", unit: u, zone, by }, wasActive ? [u] : []);
+  }
+}
+
 /** «Passa dall'altra parte»: the unit goes over to the other side, same district, if there is room there. */
 export function changeSide(g: ZoneGame, target: ZoneUnit, by: Side | null): boolean {
   if (!isInPlay(g, target)) return false;
   const to = otherSide(target.side);
-  if (freeSlots(g, target.zone, to) <= 0 || guarded(g, "control", target, by)) return false;
+  if (freeSlots(g, target.zone, to) <= 0 || guarded(g, "control", target, by)) {
+    if (ruleHolders(g, "failed_side").length > 0) eliminate(g, target, by);
+    return false;
+  }
   const from = target.side;
   target.side = to;
   log(g, `${target.name} passa dall'altra parte nel quartiere ${target.zone + 1}`, target.uid);
@@ -1099,6 +1185,7 @@ function checkObjectives(g: ZoneGame): void {
 // ---------------------------------------------------------------------------
 
 function playRules(g: ZoneGame, side: Side, zone: number, card: ZoneCard): { blocked: boolean; costDelta: number } {
+  if (g.s.districts[zone]?.destroyed) return { blocked: true, costDelta: 0 };
   const rules = playRulesAsWritten(g, side, zone, card);
   return rules.blocked && freePlay(g, side, zone) ? { blocked: false, costDelta: rules.costDelta } : rules;
 }
@@ -1198,7 +1285,7 @@ function consumeNextCard(g: ZoneGame, unit: ZoneUnit, when: "before" | "after"):
   const hit: Extract<ZoneMark, { kind: "next_card" }>[] = [];
   for (const m of g.s.marks) {
     if (m.kind !== "next_card" || m.side !== unit.side || m.source === unit.uid) continue;
-    if ((m.what === "zero" || m.what === "boost" || m.what === "free") !== (when === "before")) continue;
+    if ((m.what === "zero" || m.what === "boost" || m.what === "free" || m.what === "numbers") !== (when === "before")) continue;
     if ((m.zone !== null && m.zone !== unit.zone) || (m.turn !== null && m.turn !== g.s.turn) || m.count === 0) continue;
     if (m.count !== null) m.count -= 1;
     hit.push(m);
@@ -1228,6 +1315,7 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
   if (entry.drawnTurn !== undefined) unit.memo.drawnTurn = entry.drawnTurn;
   const brand = entry.marks?.find((m) => m.kind === "brand");
   if (brand) unit.memo.brandedBy = brand.source;
+  if (entry.marks?.some((m) => m.kind === "double")) unit.memo.ongoingTwice = 1;
   g.s.units.push(unit);
   log(g, `${side}: ${unit.name} nel quartiere ${play.zone + 1}`, unit.uid);
   const marks = consumeSilenceMarks(g, unit);
@@ -1236,6 +1324,7 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
   for (const m of consumeNextCard(g, unit, "before")) {
     if (m.what === "zero") unit.base = 0;
     else if (m.what === "boost") unit.bonus += m.delta;
+    else if (m.what === "numbers" && unit.code && g.fx[`${unit.code}+1`]) unit.effect = `${unit.code}+1`;
   }
   emit(g, { type: "arrived", unit });
   const e = effectOf(g, unit);

@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import { mulberry32 } from "./rng.ts";
 import type { AbilityFamilies, Side, Threat } from "./types.ts";
 import {
+  acting,
   addToHand,
   addToken,
+  atRandom,
+  changeSide,
+  freeSlots,
   canActivateZoneUnit,
   changePresence,
   computeBoard,
@@ -217,6 +221,7 @@ describe("the EDITOR's effect templates", () => {
       "arrive_trigger_activations", "react_shuffled",
       "hand_end_turn", "hand_end_copy", "hand_react", "drawn_effect", "end_absorb_hand", "arrive_mark_hand", "arrive_replace_hand",
       "arrive_deck_change",
+      "arrive_grow_per", "arrive_covered", "arrive_destroy_zone", "arrive_take_ongoing", "ongoing_rule", "react_moved",
     ];
 
     // One test per template: each plays a whole match for every choice of its values, bots on both sides.
@@ -1305,6 +1310,146 @@ describe("the EDITOR's effect templates", () => {
       const entry = drawCard(g, "a")!;
       expect(entry.card.code).not.toBe("CHAM");
       expect([entry.card.cost, entry.card.presence]).toEqual([3, 5]);
+    });
+  });
+
+  describe("covered cards, destroyed districts and rules for everybody", () => {
+    it("acts on covered cards, counts them, and lets them take no room", () => {
+      const g = game({
+        SHROUD: spec("ongoing_hide", { who: "all_here", until: "always" }),
+        SUN: spec("arrive_covered", { whose: "all", what: "grow", amount: 1 }),
+        THRASH: spec("arrive_grow_per", { amount: 1, per: "covered" }),
+        SCARLET: spec("arrive_covered", { whose: "you", what: "move_here", amount: 1 }),
+        PENANCE: spec("arrive_covered", { whose: "you", what: "eliminate", amount: 1 }),
+        NAMOR: spec("ongoing_rule", { rule: "covered_room" }),
+      });
+      startZoneTurn(g);
+      const shroud = place(g, "a", 1, card("SHROUD", 2, 3));
+      const x = place(g, "a", 1, card("X", 1, 2));
+      g.fx.SUN.arrive!(g, place(g, "b", 0, card("SUN", 1, 1)));
+      expect([shroud.bonus, x.bonus]).toEqual([1, 1]);
+      const thrash = place(g, "b", 2, card("THRASH", 2, 3));
+      g.fx.THRASH.arrive!(g, thrash);
+      expect(thrash.bonus).toBe(2);
+      for (let i = 0; i < 2; i++) place(g, "a", 1, card(`F${i}`, 1, 1));
+      expect(freeSlots(g, 1, "a")).toBe(0);
+      place(g, "a", 0, card("NAMOR", 1, 2));
+      expect(freeSlots(g, 1, "a")).toBe(4);
+      g.fx.PENANCE.arrive!(g, place(g, "a", 2, card("PENANCE", 3, 10)));
+      expect(g.s.units.filter((u) => u.zone === 1 && u.side === "a")).toEqual([]);
+    });
+
+    it("moves a covered card into its district", () => {
+      const g = game({ SHROUD: spec("ongoing_hide", { who: "allies_here", until: "always" }), SCARLET: spec("arrive_covered", { whose: "you", what: "move_here", amount: 1 }) });
+      startZoneTurn(g);
+      place(g, "a", 1, card("SHROUD", 2, 3));
+      const x = place(g, "a", 1, card("X", 1, 2));
+      g.fx.SCARLET.arrive!(g, place(g, "a", 0, card("SCARLET", 2, 3)));
+      expect(x.zone).toBe(0);
+    });
+
+    it("destroys districts: on arrival when ahead, paying Carica, and where it moved from", () => {
+      const g = game({
+        HYPER: spec("arrive_destroy_zone", { cond: "leading" }),
+        MORG: spec("activate_paid", { cost: 6, repeat: "match", what: "destroy_zone", amount: 1 }),
+        SURTUR: spec("react_moved", { amount: 2, mode: "destroy_from" }),
+      });
+      startZoneTurn(g);
+      place(g, "b", 1, card("Y", 1, 3));
+      g.fx.HYPER.arrive!(g, place(g, "a", 1, card("HYPER", 6, 15)));
+      expect(g.s.districts[1].destroyed).toBe(true);
+      expect(g.s.units.filter((u) => u.zone === 1)).toEqual([]);
+      expect(zoneLeaders(g)[1]).toBeNull();
+      const h = addToHand(g, "a", card("Z", 1, 1))!;
+      expect(zonePlayCost(g, "a", h.hid, 1)).toBeNull();
+      expect(freeSlots(g, 1, "a")).toBe(0);
+      const surtur = place(g, "a", 0, card("SURTUR", 5, 7));
+      moveUnit(g, surtur, 2, null);
+      expect(g.s.districts[0].destroyed).toBe(true);
+      expect(surtur.zone).toBe(2);
+      const morg = place(g, "a", 2, card("MORG", 4, 5));
+      morg.turn = 0;
+      g.s.sides.a.charge = 6;
+      resolveZoneTurn(g, { a: [], b: [] }, { a: [morg.uid] });
+      expect(g.s.districts[2].destroyed).toBe(true);
+    });
+
+    it("applies the rules for everybody", () => {
+      const g = game({
+        ANTI: spec("ongoing_rule", { rule: "convert" }),
+        DAN: spec("ongoing_rule", { rule: "failed_side" }),
+        JAK: spec("ongoing_rule", { rule: "halves" }),
+        DOUBLE: spec("arrive_double", { target: "self", mode: "double" }),
+      });
+      startZoneTurn(g);
+      place(g, "a", 0, card("ANTI", 3, 2));
+      const foe = place(g, "b", 1, card("Y", 1, 3));
+      eliminate(g, foe, "a");
+      expect(foe.side).toBe("a");
+      const second = place(g, "b", 2, card("W", 1, 3));
+      eliminate(g, second, "a");
+      expect(g.s.units).not.toContain(second);
+      place(g, "a", 0, card("DAN", 1, 1));
+      for (let i = 0; i < 4; i++) place(g, "a", 2, card(`F${i}`, 1, 1));
+      const stuck = place(g, "b", 2, card("V", 1, 1));
+      expect(changeSide(g, stuck, "a")).toBe(false);
+      expect(g.s.units).not.toContain(stuck);
+      place(g, "b", 0, card("JAK", 2, 2));
+      const d = place(g, "a", 1, card("DOUBLE", 3, 8));
+      g.fx.DOUBLE.arrive!(g, d);
+      expect(computeBoard(g).presence.get(d.uid)).toBeLessThan(8 + 1);
+    });
+
+    it("makes symmetric effects one-sided, random picks prefer a district, hand picks the strongest", () => {
+      const g = game({
+        ORIGIN: spec("ongoing_rule", { rule: "own" }),
+        NULL: spec("ongoing_nullify", { who: "all" }),
+        WAR: spec("ongoing_rule", { rule: "random_here" }),
+        HELL: spec("ongoing_rule", { rule: "hand_strongest" }),
+        DEALER: spec("arrive_mark_hand", { mark: "poison", which: "cheapest", amount: 1 }),
+      });
+      startZoneTurn(g);
+      place(g, "b", 0, card("ORIGIN", 1, 0));
+      place(g, "a", 1, card("NULL", 2, 5));
+      const mine = place(g, "a", 1, card("X", 1, 4));
+      const theirs = place(g, "b", 1, card("Y", 1, 4));
+      const board = computeBoard(g);
+      expect([board.presence.get(mine.uid), board.presence.get(theirs.uid)]).toEqual([4, 0]);
+      const war = place(g, "a", 2, card("WAR", 3, 4));
+      for (let i = 0; i < 8; i++) expect(acting(g, war, () => atRandom(g, [0, 1, 2]))).toBe(2);
+      place(g, "b", 2, card("HELL", 2, 2));
+      const b = g.s.sides.b;
+      b.hand = [];
+      const weak = addToHand(g, "b", card("S", 1, 1))!;
+      const strong = addToHand(g, "b", card("T", 5, 9))!;
+      const dealer = place(g, "a", 2, card("DEALER", 3, 2));
+      acting(g, dealer, () => g.fx.DEALER.arrive!(g, dealer));
+      expect([weak.marks, strong.marks?.length]).toEqual([undefined, 1]);
+    });
+
+    it("takes an ongoing card from the other deck, doubled, and raises the numbers of the next card", () => {
+      const g = game({
+        XMAN: spec("arrive_take_ongoing", { double: "double" }),
+        B5: spec("ongoing_self", { amount: 2, cond: "always" }),
+        FRANK: spec("arrive_next_card", { whose: "you", when: "next", where: "all", what: "numbers", amount: 1 }),
+        A7: spec("ongoing_self", { amount: 2, cond: "always" }),
+      });
+      startZoneTurn(g);
+      const bdeck = g.s.sides.b.deck;
+      if (!bdeck.some((c) => c.code === "B5")) bdeck.unshift(card("B5", 1, 2));
+      g.s.sides.a.hand = [];
+      g.fx.XMAN.arrive!(g, place(g, "a", 0, card("XMAN", 3, 2)));
+      const taken = g.s.sides.a.hand.find((h) => h.card.code === "B5")!;
+      expect(taken.marks?.[0].kind).toBe("double");
+      g.fx.FRANK.arrive!(g, place(g, "a", 0, card("FRANK", 3, 2)));
+      const a7 = addToHand(g, "a", card("A7", 1, 3))!;
+      g.s.sides.a.charge = 9;
+      resolveZoneTurn(g, { a: [{ hid: a7.hid, zone: 1 }, { hid: taken.hid, zone: 2 }], b: [] });
+      const board = computeBoard(g);
+      const u7 = g.s.units.find((u) => u.code === "A7")!;
+      const u5 = g.s.units.find((u) => u.code === "B5")!;
+      expect(u7.effect).toBe("A7+1");
+      expect(board.presence.get(u7.uid)! - board.presence.get(u5.uid)!).toBe(3 + 3 - (taken.card.presence + 4));
     });
   });
 

@@ -187,6 +187,14 @@ const SEEING_DECK = ["P128", "P004", "P053", "P027", "P270", "P144", "P095", "P2
 /** A bot with the covering cards (Filigrana, Caligine). */
 const COVERING_BOT = ["P311", "P260", "P014", "P067", "P155", "P036", "P072", "P128", "P181", "P104", "P048", "P338"];
 
+/** A match where the player's cheap cards destroy their district on arrival (the «Distrutto» look). */
+function destroyingMatch(): Local {
+  const local = newMatch(FIRST_DECK, 7);
+  const cheap = local.setup.decks.a.filter((c) => c.cost <= 2).map((c) => c.code);
+  const effects = { ...SPECS, ...Object.fromEntries(cheap.map((code) => [code, { template: "arrive_destroy_zone", params: { cond: "always" } }])) };
+  return { ...local, setup: { ...local.setup, effects } };
+}
+
 const SCENES: Record<string, () => { deck: string[]; local: Local } | null> = {
   "": () => null,
   partita: () => ({ deck: FIRST_DECK, local: newMatch(FIRST_DECK, 7) }),
@@ -194,6 +202,7 @@ const SCENES: Record<string, () => { deck: string[]; local: Local } | null> = {
   fine: () => ({ deck: FIRST_DECK, local: autoplay(newMatch(FIRST_DECK, 7), 6) }),
   scelta: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 1), 6, true) }),
   coperte: () => ({ deck: SEEING_DECK, local: autoplay(newMatch(SEEING_DECK, 2, COVERING_BOT), 5) }),
+  distrutto: () => ({ deck: FIRST_DECK, local: autoplay(destroyingMatch(), 1) }),
   guida: () => null,
   "guida-effetti": () => null,
   "guida-parole": () => null,

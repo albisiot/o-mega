@@ -124,10 +124,12 @@ function ZoneTurn({ view, status, cardOf, threatOf, busy, error, onPlay, choice 
           const theirs = d.units.filter((u) => u.side === "b");
           const pending = plays.filter((p) => p.zone === z);
           return (
-            <div key={z} className={`grid min-h-0 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-1 rounded-lg border-2 p-1 ${d.silenced ? "border-dashed border-faint" : "border-black"} bg-panel`}>
+            <div key={z} className={`grid min-h-0 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-1 rounded-lg border-2 p-1 ${d.destroyed ? "border-dashed border-comic-magenta opacity-60" : d.silenced ? "border-dashed border-faint" : "border-black"} bg-panel`}>
               <Slots units={theirs} slots={view.slots} lastTurn={lastTurn} cardOf={cardOf} onFocus={focusUnit} flip />
               <div className="flex flex-col items-center gap-0.5 rounded-md border-2 border-black bg-panel-raised px-1 py-1 text-center">
-                {d.threat ? (
+                {d.destroyed ? (
+                  <span className="rounded-sm bg-comic-magenta px-1 text-[9px] font-black uppercase leading-3 text-black">Distrutto</span>
+                ) : d.threat ? (
                   <>
                     <span className="line-clamp-2 w-full text-[10px] font-extrabold leading-3">{threat?.name ?? "Minaccia"}</span>
                     {d.peeked && <span className="rounded-sm bg-comic-cyan px-1 text-[7px] font-black uppercase leading-3 text-black">solo tu</span>}

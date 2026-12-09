@@ -246,6 +246,8 @@ export type ZoneViewDistrict = {
   /** The threat is shown only because one of the viewer's effects let them see it. */
   peeked: boolean;
   silenced: boolean;
+  /** Destroyed: nobody plays there any more and nobody wins it. */
+  destroyed: boolean;
   units: ZoneViewUnit[];
   /** The totals of the cards the viewer sees (the covered ones are left out). */
   totals: Record<Side, number>;
@@ -322,6 +324,7 @@ export function zoneView(m: ZoneMatch, lastTurn: ZoneLogEntry[] = [], side: Side
         threat: d.revealed || peeked.has(z) ? d.threat : null,
         peeked: !d.revealed && peeked.has(z),
         silenced: d.silenced,
+        destroyed: !!d.destroyed,
         units: units.map((u) => {
           const face = !hidden.includes(u);
           return {
