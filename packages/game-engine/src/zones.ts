@@ -32,6 +32,8 @@ export type ZoneCard = {
   stats: Record<string, number>;
   cost: number;
   presence: number;
+  /** Talos: it looks like this card, but at the end of the match it shows `presence` (its own). */
+  disguise?: { code: string; presence: number };
 };
 
 /** A card or a token on the board. */
@@ -106,7 +108,11 @@ export type ZoneMark =
    */
   | { kind: "next_card"; side: Side; zone: number | null; turn: number | null; count: number | null; what: "zero" | "boost" | "eliminate" | "bounce" | "free" | "numbers"; delta: number; source: number }
   /** `side`'s next activation (not of `source`) acts twice. */
-  | { kind: "double_activation"; side: Side; source: number };
+  | { kind: "double_activation"; side: Side; source: number }
+  /** On `turn`, `side`'s plays are chosen at random by the game (Purple Man). */
+  | { kind: "autoplay"; side: Side; turn: number }
+  /** On `turn`, `side`'s first card must go elsewhere than `zone`, if it can (Ben Reilly). */
+  | { kind: "first_elsewhere"; side: Side; zone: number; turn: number };
 
 /**
  * Something a side has seen thanks to an effect, kept for the player's screen (the bots do not
@@ -280,7 +286,17 @@ export type ZoneEffect = {
    * pick a card of its side's hand pick the strongest (Hellcat); «covered_room» its side's covered
    * cards take no room (Namorita).
    */
-  rule?: "convert" | "failed_side" | "halves" | "own" | "foe" | "random_here" | "hand_strongest" | "covered_room";
+  rule?: "convert" | "failed_side" | "halves" | "own" | "foe" | "random_here" | "hand_strongest" | "covered_room" | "must_play" | "first_elsewhere";
+  /** Its Presenza can go below 0 (it still counts as 0 nowhere: the totals take it as it is). */
+  negative?: boolean;
+  /** Once `memo.inverted` is set (a «Fine partita» effect), its side's totals change sign (Aldrich Killian). */
+  invertsTotals?: boolean;
+  /** From the deck: when a card of its side would be eliminated, it jumps in and is eliminated instead (Tigra). */
+  deckSave?: boolean;
+  /** It can't be drawn before this turn: the draws skip it (Mad Jim Jaspers). */
+  drawFrom?: number;
+  /** When a «Fine partita» effect acts («all»: anybody's, «you»: its side's), it acts too, as this card (Dormamu). */
+  copiesGameEnd?: "all" | "you";
   /** «Mentre è nella tua mano»: hears every event, like `react` for the units in play (Nyx, Luna). */
   handReact?: (g: ZoneGame, side: Side, entry: ZoneHandCard, event: ZoneEvent) => void;
   /** «In mano»: how this card's own Costo changes while it is in its owner's hand (CSV: Khonshu, Husk). */
@@ -417,7 +433,9 @@ export function cloneZoneGame(g: ZoneGame, rng: Rng): ZoneGame {
 export function drawCard(g: ZoneGame, side: Side, start = false): ZoneHandCard | null {
   const st = g.s.sides[side];
   if (st.deck.length === 0 || st.hand.length >= g.s.rules.handLimit) return null;
-  const card = st.deck.shift()!;
+  const at = st.deck.findIndex((c) => (g.fx[c.code]?.drawFrom ?? 0) <= g.s.turn);
+  if (at < 0) return null;
+  const card = st.deck.splice(at, 1)[0];
   const entry = addToHand(g, side, card, 0, 0, true);
   for (const m of g.s.marks) {
     if (m.kind === "watch_draws" && m.side !== side && entry) see(g, m.side, { kind: "draw", turn: g.s.turn, source: "P328", codes: [card.code] });
@@ -560,7 +578,7 @@ export function basePresence(g: ZoneGame, unit: ZoneUnit): number {
 }
 
 export function baseTotal(g: ZoneGame, zone: number, side: Side): number {
-  return unitsIn(g, zone, side).reduce((sum, u) => sum + Math.max(0, basePresence(g, u)), 0);
+  return unitsIn(g, zone, side).reduce((sum, u) => sum + (effectOf(g, u)?.negative ? basePresence(g, u) : Math.max(0, basePresence(g, u))), 0);
 }
 
 /** Whether `side` leads `zone` on base presences (the reading the ongoing effects use). */
@@ -597,7 +615,7 @@ export function computeBoard(g: ZoneGame): ZoneBoard {
       if (e.capOpponents !== undefined && src.zone === u.zone && src.side !== u.side) p = Math.min(p, e.capOpponents);
       if (e.nullifies && src.zone === u.zone && (e.nullifies === "all" ? sym.includes(u.side) : src.side !== u.side)) p = 0;
     }
-    presence.set(u.uid, Math.max(0, p));
+    presence.set(u.uid, effects.some(([x, e]) => x === u && e.negative) ? p : Math.max(0, p));
   }
   const totals = s.districts.map((_, zone) => {
     const t: Record<Side, number> = { a: 0, b: 0 };
@@ -616,8 +634,12 @@ export function computeBoard(g: ZoneGame): ZoneBoard {
       if (zone >= 0 && zone < scale.length) scale[zone][side] *= factor;
     });
   }
+  const inverted = new Set(effects.filter(([u, e]) => e.invertsTotals && u.memo.inverted).map(([u]) => u.side));
   totals.forEach((t, zone) => {
-    for (const side of SIDES) t[side] = Math.floor(Math.max(0, t[side] + bonus[zone][side]) * scale[zone][side]);
+    for (const side of SIDES) {
+      const raw = (t[side] + bonus[zone][side]) * (inverted.has(side) ? -1 : 1);
+      t[side] = Math.floor(Math.max(0, raw) * scale[zone][side]);
+    }
   });
   const forfeits = effects.filter(([, e]) => e.forfeit);
   if (forfeits.length === 0) return { presence, totals };
@@ -800,6 +822,7 @@ export function eliminate(g: ZoneGame, target: ZoneUnit, by: Side | null): boole
     holder.memo.convertTurn = g.s.turn;
     if (changeSide(g, target, holder.side)) return false;
   }
+  if (target.code && !target.memo.stoodIn && standIn(g, target, by)) return false;
   const zone = target.zone;
   const wasActive = isActive(g, target);
   removeUnit(g, target);
@@ -809,6 +832,21 @@ export function eliminate(g: ZoneGame, target: ZoneUnit, by: Side | null): boole
   emit(g, { type: "left", unit: target, from: zone });
   emit(g, { type: "eliminated", unit: target, zone, by }, wasActive ? [target] : []);
   return true;
+}
+
+/** Tigra: the first card of the target's deck with `deckSave` jumps into its district and is eliminated in its place. */
+function standIn(g: ZoneGame, target: ZoneUnit, by: Side | null): boolean {
+  const deck = g.s.sides[target.side].deck;
+  const at = deck.findIndex((c) => g.fx[c.code]?.deckSave);
+  if (at < 0) return false;
+  const card = deck.splice(at, 1)[0];
+  const unit = makeUnit(g, target.side, target.zone, card);
+  unit.memo.stoodIn = 1;
+  g.s.units.push(unit);
+  log(g, `${unit.name} salta dal mazzo al posto di ${target.name}`, unit.uid);
+  if (eliminate(g, unit, by)) return true;
+  // Protected after all: it stays in play, and the target goes.
+  return false;
 }
 
 export function canMoveTo(g: ZoneGame, target: ZoneUnit, to: number, by: Side | null): boolean {
@@ -869,7 +907,7 @@ export function makeUnit(g: ZoneGame, side: Side, zone: number, card: ZoneCard):
     silenced: false,
     turn: g.s.turn,
     order: g.s.nextOrder++,
-    memo: {},
+    memo: card.disguise ? { trueBase: card.disguise.presence } : {},
   };
 }
 
@@ -1350,7 +1388,12 @@ export function revealPlay(g: ZoneGame, side: Side, play: ZonePlay): ZoneUnit | 
  * reveals its plays; then the end-of-turn effects and the objectives; after the last turn, the
  * «Fine partita» effects.
  */
-export function resolveZoneTurn(g: ZoneGame, plays: Record<Side, ZonePlay[]>, activations?: Partial<Record<Side, number[]>>): void {
+export function resolveZoneTurn(g: ZoneGame, chosen: Record<Side, ZonePlay[]>, activations?: Partial<Record<Side, number[]>>): void {
+  const plays = { ...chosen };
+  for (const side of SIDES) {
+    validateZonePlays(g, side, plays[side]);
+    plays[side] = forcedPlays(g, side, plays[side], zoneActivationsCost(g, activations?.[side] ?? []));
+  }
   for (const side of SIDES) {
     validateZonePlays(g, side, plays[side]);
     validateZoneActivations(g, side, activations?.[side] ?? []);
@@ -1381,13 +1424,81 @@ export function resolveZoneTurn(g: ZoneGame, plays: Record<Side, ZonePlay[]>, ac
   }
   checkObjectives(g);
   if (isZoneGameOver(g)) {
+    for (const u of g.s.units) {
+      if (u.memo.trueBase === undefined) continue;
+      u.base = u.memo.trueBase;
+      u.bonus = 0;
+      delete u.memo.trueBase;
+      log(g, `${u.name} si rivela: era un travestimento`, u.uid);
+    }
     for (const u of [...g.s.units].sort((x, y) => x.order - y.order)) {
       if (!isInPlay(g, u)) continue;
       const gameEnd = effectOf(g, u)?.gameEnd;
-      if (gameEnd) acting(g, u, () => gameEnd(g, u));
+      if (!gameEnd) continue;
+      acting(g, u, () => gameEnd(g, u));
+      for (const [c, e] of activeEffects(g)) {
+        if (c === u || !e.copiesGameEnd || (e.copiesGameEnd === "you" && c.side !== u.side)) continue;
+        acting(g, c, () => gameEnd(g, c));
+      }
     }
   }
   g.s.marks = g.s.marks.filter((m) => !("turn" in m) || m.turn === null || m.turn > g.s.turn);
+}
+
+/** Every play `side` could add to `plays` now within `budget` Carica. */
+function playsToAdd(g: ZoneGame, side: Side, plays: ZonePlay[], budget: number): ZonePlay[] {
+  const used = new Set(plays.map((p) => p.hid));
+  const left = budget - playsCost(g, side, plays);
+  const out: ZonePlay[] = [];
+  for (const h of g.s.sides[side].hand) {
+    if (used.has(h.hid)) continue;
+    for (let zone = 0; zone < g.s.districts.length; zone++) {
+      const cost = zonePlayCost(g, side, h.hid, zone);
+      if (cost === null || cost > left) continue;
+      const room = freeSlots(g, zone, side) - plays.filter((p) => p.zone === zone).length;
+      if (room > 0 || entersFull(g, h.card)) out.push({ hid: h.hid, zone });
+    }
+  }
+  return out;
+}
+
+/**
+ * The plays the rules make of the chosen ones: at random (Purple Man), at least one card when one
+ * fits (Beak), the first card away from a district when it can go elsewhere (Prestige, Ben Reilly).
+ */
+function forcedPlays(g: ZoneGame, side: Side, chosen: ZonePlay[], activationCost: number): ZonePlay[] {
+  const budget = g.s.sides[side].charge - activationCost;
+  let plays = chosen;
+  if (g.s.marks.some((m) => m.kind === "autoplay" && m.side === side && m.turn === g.s.turn)) {
+    plays = [];
+    for (;;) {
+      const next = atRandom(g, playsToAdd(g, side, plays, budget));
+      if (!next) break;
+      plays = [...plays, next];
+    }
+    log(g, `${side}: le carte si giocano da sole`);
+  }
+  if (plays.length === 0 && ruleHolders(g, "must_play").length > 0) {
+    const one = atRandom(g, playsToAdd(g, side, [], budget));
+    if (one) {
+      plays = [one];
+      log(g, `${side}: deve giocare almeno una carta`);
+    }
+  }
+  const away = new Set<number>([
+    ...ruleHolders(g, "first_elsewhere").map((u) => u.zone),
+    ...g.s.marks.filter((m) => m.kind === "first_elsewhere" && m.side === side && m.turn === g.s.turn).map((m) => (m as { zone: number }).zone),
+  ]);
+  if (plays.length > 0 && away.has(plays[0].zone)) {
+    const rest = plays.slice(1);
+    const options = playsToAdd(g, side, rest, budget).filter((p) => p.hid === plays[0].hid && !away.has(p.zone));
+    const moved = atRandom(g, options);
+    if (moved) {
+      plays = [moved, ...rest];
+      log(g, `${side}: la prima carta va nel quartiere ${moved.zone + 1}`);
+    }
+  }
+  return plays;
 }
 
 export type ZoneResult = { leaders: (Side | null)[]; totals: Record<Side, number>[]; winner: Side | null };

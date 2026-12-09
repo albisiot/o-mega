@@ -222,6 +222,8 @@ describe("the EDITOR's effect templates", () => {
       "hand_end_turn", "hand_end_copy", "hand_react", "drawn_effect", "end_absorb_hand", "arrive_mark_hand", "arrive_replace_hand",
       "arrive_deck_change",
       "arrive_grow_per", "arrive_covered", "arrive_destroy_zone", "arrive_take_ongoing", "ongoing_rule", "react_moved",
+      "ongoing_negative", "arrive_disguise", "arrive_force_next", "start_hook", "react_strongest_played", "react_negative", "deck_save",
+      "drawn_not_before", "game_end_effect", "objective", "activate_move_self", "arrive_side_change",
     ];
 
     // One test per template: each plays a whole match for every choice of its values, bots on both sides.
@@ -1450,6 +1452,185 @@ describe("the EDITOR's effect templates", () => {
       const u5 = g.s.units.find((u) => u.code === "B5")!;
       expect(u7.effect).toBe("A7+1");
       expect(board.presence.get(u7.uid)! - board.presence.get(u5.uid)!).toBe(3 + 3 - (taken.card.presence + 4));
+    });
+  });
+
+  describe("single effects, negative Presenza and forced plays", () => {
+    it("unlocks a doubling with an objective, and hits the strongest card just played", () => {
+      const g = game({
+        SUN: [spec("objective", { goal: "doubled", goalCount: 1, reward: "none", amount: 1 }), spec("ongoing_double", { who: "self", mode: "double", cond: "objective_done" })],
+        KID: spec("react_strongest_played", { amount: 1 }),
+      });
+      startZoneTurn(g);
+      const sun = place(g, "a", 0, card("SUN", 3, 4));
+      const big = place(g, "a", 1, card("X", 1, 2));
+      resolveZoneTurn(g, { a: [], b: [] });
+      const before = computeBoard(g).presence.get(sun.uid)!;
+      changePresence(g, big, 10, null);
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(g.s.sides.a.objectives).toContain("SUN");
+      expect(computeBoard(g).presence.get(sun.uid)).toBe(before * 2);
+
+      const h = game({ KID: spec("react_strongest_played", { amount: 1 }) });
+      startZoneTurn(h);
+      place(h, "a", 0, card("KID", 1, 0));
+      const strong = addToHand(h, "b", card("S", 1, 20))!;
+      h.s.sides.b.charge = 5;
+      resolveZoneTurn(h, { a: [], b: [{ hid: strong.hid, zone: 1 }] });
+      const s1 = h.s.units.find((u) => u.code === "S")!;
+      expect(s1.bonus).toBe(-1);
+      const stronger = addToHand(h, "b", card("T", 1, 30))!;
+      h.s.sides.b.charge = 5;
+      resolveZoneTurn(h, { a: [], b: [{ hid: stronger.hid, zone: 2 }] });
+      expect([s1.bonus, h.s.units.find((u) => u.code === "T")!.bonus]).toEqual([-2, -1]);
+    });
+
+    it("spreads its Presenza at the end to win districts, inverts totals, copies end effects", () => {
+      const g = game({ ELIXIR: spec("game_end_effect", { mode: "spread", amount: 1, cond: "always" }) });
+      startZoneTurn(g);
+      const elixir = place(g, "a", 0, card("ELIXIR", 6, 9));
+      place(g, "b", 0, card("Y", 1, 2));
+      const x1 = place(g, "a", 1, card("X1", 1, 2));
+      place(g, "b", 1, card("Y1", 1, 4));
+      place(g, "a", 2, card("X2", 1, 2));
+      place(g, "b", 2, card("Y2", 1, 5));
+      g.s.turn = g.s.rules.turns;
+      const led = (copy: ZoneGame) => zoneLeaders(copy).filter((w) => w === "a").length;
+      const before = led(g);
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(led(g)).toBeGreaterThan(before);
+      expect(x1.bonus).toBeGreaterThan(0);
+      expect(elixir.bonus).toBeLessThan(0);
+
+      const k = game({
+        KILLIAN: [spec("ongoing_negative", { amount: 6 }), spec("game_end_effect", { mode: "invert", amount: 1, cond: "always" })],
+        DORM: spec("game_end_effect", { mode: "copy", amount: 1, cond: "always" }),
+        GROW: spec("game_end_effect", { mode: "grow", amount: 3, cond: "always" }),
+      });
+      startZoneTurn(k);
+      const killian = place(k, "a", 0, card("KILLIAN", 6, 0));
+      const x = place(k, "a", 0, card("X", 1, 2));
+      const start = computeBoard(k);
+      const raw = start.presence.get(killian.uid)! + start.presence.get(x.uid)!;
+      expect(start.presence.get(killian.uid)).toBeLessThan(0);
+      expect(raw).toBeLessThan(0);
+      expect(start.totals[0].a).toBe(0);
+      const dorm = place(k, "b", 1, card("DORM", 6, 6));
+      place(k, "b", 2, card("GROW", 1, 1));
+      k.s.turn = k.s.rules.turns;
+      resolveZoneTurn(k, { a: [], b: [] });
+      expect(computeBoard(k).totals[0].a).toBe(-raw);
+      expect(dorm.bonus).toBe(3);
+    });
+
+    it("can't be drawn early, disguises itself in the other deck, and stands in from the deck", () => {
+      const g = game({
+        JIM: spec("drawn_not_before", { turn: 4 }),
+        TALOS: spec("arrive_disguise"),
+        TIGRA: spec("deck_save"),
+      });
+      const a = g.s.sides.a;
+      a.hand = [];
+      a.deck.unshift(card("JIM", 4, 6));
+      drawCard(g, "a");
+      expect(a.hand.map((h) => h.card.code)).not.toContain("JIM");
+      expect(a.deck[0].code).toBe("JIM");
+      g.s.turn = 4;
+      drawCard(g, "a");
+      expect(a.hand.map((h) => h.card.code)).toContain("JIM");
+      g.s.turn = 1;
+      const talos = place(g, "a", 0, card("TALOS", 2, 1));
+      g.fx.TALOS.arrive!(g, talos);
+      expect(g.s.units).not.toContain(talos);
+      const fake = g.s.sides.b.deck.find((c) => c.disguise)!;
+      expect(fake.disguise).toEqual({ code: "TALOS", presence: 1 });
+      const unit = place(g, "b", 1, fake);
+      expect(unit.memo.trueBase).toBe(1);
+      g.s.turn = g.s.rules.turns;
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(unit.base).toBe(1);
+
+      const h = game({ TIGRA: spec("deck_save") });
+      startZoneTurn(h);
+      h.s.sides.a.deck.push(card("TIGRA", 1, 2));
+      const x = place(h, "a", 1, card("X", 3, 5));
+      expect(eliminate(h, x, "b")).toBe(false);
+      expect(h.s.units).toContain(x);
+      expect(h.s.sides.a.eliminated.map((u) => u.code)).toEqual(["TIGRA"]);
+      expect(eliminate(h, x, "b")).toBe(true);
+    });
+
+    it("pulls a hooked card along when it moves", () => {
+      const g = game({ TOAD: [spec("start_hook"), spec("activate_move_self", { amount: 0, repeat: "turn" })] });
+      startZoneTurn(g);
+      const toad = place(g, "a", 0, card("TOAD", 2, 1));
+      const friend = place(g, "a", 0, card("X", 3, 6));
+      resolveZoneTurn(g, { a: [], b: [] });
+      startZoneTurn(g);
+      expect(toad.memo.hooked).toBe(friend.uid);
+      moveUnit(g, toad, 2, "a");
+      expect(friend.zone).toBe(2);
+      expect(g.fx.TOAD.activateEachTurn).toBe(true);
+    });
+
+    it("lets Presenza go below 0, changes side when moved or on arrival, transforms below 0", () => {
+      const g = game({
+        AZAZEL: [spec("ongoing_negative", { amount: 5 }), spec("react_moved", { amount: 2, mode: "switch_side" })],
+        BOLA: [spec("ongoing_negative", { amount: 2 }), spec("arrive_side_change", { mode: "self", cost: 1, amount: 4 })],
+        HOGAN: spec("react_negative", { amount: 11 }),
+      });
+      startZoneTurn(g);
+      const az = place(g, "a", 0, card("AZAZEL", 3, 0));
+      place(g, "a", 0, card("X", 1, 3));
+      expect(computeBoard(g).totals[0].a).toBe(0);
+      moveUnit(g, az, 1, "a");
+      expect([az.side, az.zone]).toEqual(["b", 1]);
+      expect(computeBoard(g).presence.get(az.uid)).toBe(-5);
+      const bola = place(g, "a", 2, card("BOLA", 1, 0));
+      g.fx.BOLA.arrive!(g, bola);
+      expect(bola.side).toBe("b");
+      const hogan = place(g, "a", 2, card("HOGAN", 2, 2));
+      changePresence(g, hogan, -3, null);
+      expect([hogan.base, hogan.bonus, hogan.effect]).toEqual([11, 0, null]);
+    });
+
+    it("forces plays: at least one card, the first one elsewhere, at random", () => {
+      const g = game({
+        BEAK: spec("ongoing_rule", { rule: "must_play" }),
+        PRESTIGE: spec("ongoing_rule", { rule: "first_elsewhere" }),
+        PURPLE: spec("arrive_force_next", { what: "autoplay", cond: "always" }),
+        BEN: spec("arrive_force_next", { what: "first_elsewhere", cond: "always" }),
+      });
+      startZoneTurn(g);
+      place(g, "b", 0, card("BEAK", 1, 2));
+      g.s.sides.a.charge = 3;
+      const before = g.s.units.filter((u) => u.side === "a").length;
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(g.s.units.filter((u) => u.side === "a").length).toBe(before + 1);
+
+      const h = game({ PRESTIGE: spec("ongoing_rule", { rule: "first_elsewhere" }), BEN: spec("arrive_force_next", { what: "first_elsewhere", cond: "always" }) });
+      startZoneTurn(h);
+      place(h, "b", 1, card("PRESTIGE", 3, 3));
+      const c1 = addToHand(h, "a", card("C1", 1, 1))!;
+      h.s.sides.a.charge = 3;
+      resolveZoneTurn(h, { a: [{ hid: c1.hid, zone: 1 }], b: [] });
+      expect(h.s.units.find((u) => u.code === "C1")!.zone).not.toBe(1);
+
+      const k = game({ PURPLE: spec("arrive_force_next", { what: "autoplay", cond: "always" }), BEN: spec("arrive_force_next", { what: "first_elsewhere", cond: "always" }) });
+      startZoneTurn(k);
+      const purple = place(k, "b", 0, card("PURPLE", 4, 3));
+      k.fx.PURPLE.arrive!(k, purple);
+      const ben = place(k, "b", 2, card("BEN", 4, 6));
+      k.fx.BEN.arrive!(k, ben);
+      resolveZoneTurn(k, { a: [], b: [] });
+      startZoneTurn(k);
+      const a = k.s.sides.a;
+      const chosen = a.hand.find((x) => zonePlayCost(k, "a", x.hid, 2) !== null && zonePlayCost(k, "a", x.hid, 2)! <= a.charge);
+      const arrivedBefore = k.s.units.filter((u) => u.side === "a").length;
+      resolveZoneTurn(k, { a: chosen ? [{ hid: chosen.hid, zone: 2 }] : [], b: [] });
+      const mine = k.s.units.filter((u) => u.side === "a" && u.turn === k.s.turn);
+      expect(k.s.units.filter((u) => u.side === "a").length).toBeGreaterThan(arrivedBefore);
+      expect(mine.every((u) => u.turn === k.s.turn)).toBe(true);
     });
   });
 

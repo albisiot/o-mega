@@ -29,10 +29,12 @@ import {
   changePresence,
   changeSide,
   computeBoard,
+  zoneLeaders,
   discardFromDeck,
   discardFromHand,
   drawCard,
   eliminate,
+  effectOf,
   exile,
   exileCard,
   extendZoneMatch,
@@ -40,6 +42,7 @@ import {
   hasFamily,
   isHiddenFrom,
   leadsOnBase,
+  log,
   moveUnit,
   presenceOf,
   putIntoPlay,
@@ -177,6 +180,7 @@ const CONDITIONS: Option[] = [
   { value: "drawn_this_turn", label: "se l'hai pescata in questo turno" },
   { value: "mixed_family", label: "se qui hai una carta di un'altra famiglia" },
   { value: "late", label: "dal turno 4 in poi" },
+  { value: "objective_done", label: "se hai completato l'obiettivo di questa carta" },
   ...Object.entries(ZONE_ABILITY_NAMES).map(([code, name]) => ({ value: `threat_${code}`, label: `se la Minaccia di questo quartiere chiede ${name}` })),
 ];
 /** « se …» after the effect (nothing for «sempre»). */
@@ -203,6 +207,7 @@ function holds(g: ZoneGame, self: ZoneUnit, cond: string): boolean {
   if (cond === "drawn_this_turn") return self.memo.drawnTurn === g.s.turn;
   if (cond === "mixed_family") return self.family !== null && mine.some((u) => u !== self && u.code !== null && !hasFamily(u, self.family!));
   if (cond === "late") return g.s.turn >= 4;
+  if (cond === "objective_done") return self.code !== null && g.s.sides[self.side].objectives.includes(self.code);
   if (cond.startsWith("threat_")) return threatRequires(g, self.zone, cond.slice(7));
   return false;
 }
@@ -1324,6 +1329,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "give_cost", label: "le tue carte di Costo N passano all'avversario" },
         { value: "self_purge", label: "passa all'avversario ed elimina qui le carte più deboli di lei" },
         { value: "weaken_take", label: "l'ultima carta giocata dall'avversario perde N; se arriva a 0 passa a te" },
+        { value: "self", label: "passa dalla parte dell'avversario" },
       ]),
       num("cost", "N (il Costo)", 0, 9, 1),
       AMOUNT(4, 8),
@@ -1331,13 +1337,15 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     text: (p) => {
       const mode = s(p, "mode");
       if (mode === "give_cost") return `Tutte le tue carte in gioco di Costo ${n(p, "cost")} passano dalla parte dell'avversario, dove c'è posto.`;
+      if (mode === "self") return "Passa dalla parte dell'avversario, se lì c'è posto.";
       if (mode === "self_purge") return "Passa dalla parte dell'avversario, se c'è posto, ed elimina le carte di questo quartiere con meno Presenza di lei.";
       return `L'ultima carta giocata dall'avversario perde ${n(p, "amount")} Presenza; se arriva a 0 o meno, passa dalla tua parte, se c'è posto.`;
     },
     build: (p) => ({
       arrive: (g, self) => {
         const mode = s(p, "mode");
-        if (mode === "give_cost") {
+        if (mode === "self") changeSide(g, self, self.side);
+        else if (mode === "give_cost") {
           for (const u of unitsOf(g, self.side).filter((x) => x.code !== null && x.cost === n(p, "cost"))) changeSide(g, u, self.side);
         } else if (mode === "self_purge") {
           changeSide(g, self, self.side);
@@ -1657,6 +1665,54 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         deck.splice(deck.indexOf(card), 1);
         const entry = addToHand(g, self.side, card);
         if (entry && s(p, "double") === "double") entry.marks = [{ kind: "double", source: self.uid, amount: 2, turn: g.s.turn }];
+      },
+    }),
+  },
+  {
+    code: "arrive_disguise",
+    moment: "arrive",
+    label: "Si traveste nel mazzo avversario",
+    params: [],
+    text: () =>
+      "Esce dal gioco ed entra nel mazzo dell'avversario al posto di una sua carta a caso, con il suo aspetto. Se l'avversario la gioca, a fine partita si rivela: la sua Presenza torna quella scritta su questa carta.",
+    build: () => ({
+      arrive: (g, self) => {
+        const deck = g.s.sides[otherSide(self.side)].deck;
+        const victim = atRandom(g, deck.filter((c) => !c.disguise));
+        if (!victim || !self.code) return;
+        if (!exile(g, self, null)) return;
+        deck[deck.indexOf(victim)] = { ...victim, disguise: { code: self.code, presence: self.base } };
+      },
+    }),
+  },
+  {
+    code: "arrive_force_next",
+    moment: "arrive",
+    label: "Obbliga le giocate avversarie del prossimo turno",
+    params: [
+      choice("what", "Cosa succede", [
+        { value: "first_elsewhere", label: "la sua prima carta deve andare in un altro quartiere" },
+        { value: "autoplay", label: "le sue carte si giocano da sole, a caso" },
+      ]),
+      choice("cond", "Quando", [{ value: "always", label: "sempre" }, { value: "behind", label: "se sei in svantaggio qui" }, { value: "leading", label: "se sei in vantaggio qui" }]),
+    ],
+    text: (p) => {
+      const cond = { always: "", behind: "Se sei in svantaggio in questo quartiere, nel", leading: "Se sei in vantaggio in questo quartiere, nel" }[s(p, "cond")] || "Nel";
+      const what =
+        s(p, "what") === "autoplay"
+          ? "le carte dell'avversario si giocano da sole: il gioco sceglie a caso quali e dove, finché basta la sua Carica"
+          : "l'avversario deve giocare la sua prima carta in un altro quartiere, se può";
+      return `${cond} prossimo turno ${what}.`;
+    },
+    build: (p) => ({
+      arrive: (g, self) => {
+        const t = computeBoard(g).totals[self.zone];
+        const diff = t[self.side] - t[otherSide(self.side)];
+        if ((s(p, "cond") === "behind" && diff >= 0) || (s(p, "cond") === "leading" && diff <= 0)) return;
+        const side = otherSide(self.side);
+        const turn = g.s.turn + 1;
+        if (s(p, "what") === "autoplay") g.s.marks.push({ kind: "autoplay", side, turn });
+        else g.s.marks.push({ kind: "first_elsewhere", side, zone: self.zone, turn });
       },
     }),
   },
@@ -2002,6 +2058,8 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "random_here", label: "le scelte a caso delle tue carte preferiscono questo quartiere" },
         { value: "hand_strongest", label: "gli effetti da questo quartiere sulla tua mano scelgono la carta più forte" },
         { value: "covered_room", label: "le tue carte coperte non occupano posto" },
+        { value: "must_play", label: "entrambi devono giocare almeno una carta per turno" },
+        { value: "first_elsewhere", label: "la prima carta di ogni turno va in un altro quartiere" },
       ]),
     ],
     text: (p) =>
@@ -2014,8 +2072,21 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         random_here: "Quando possibile, le scelte a caso degli effetti delle tue carte cadono su questo quartiere.",
         hand_strongest: "Se una carta avversaria in questo quartiere sceglie una carta della tua mano, può scegliere solo quella con più Presenza.",
         covered_room: "Le tue carte coperte non occupano posto nei quartieri.",
+        must_play: "Entrambi i giocatori devono giocare almeno una carta per turno, se possono: chi non gioca niente ne gioca una a caso.",
+        first_elsewhere: "In ogni turno la prima carta di entrambi i giocatori deve andare in un altro quartiere, se può: altrimenti la sposta il gioco.",
       })[s(p, "rule")] ?? "",
     build: (p) => ({ rule: s(p, "rule") as NonNullable<ZoneEffect["rule"]> }),
+  },
+  {
+    code: "ongoing_negative",
+    moment: "ongoing",
+    label: "Presenza sotto 0",
+    params: [num("amount", "Presenza in meno di quella scritta", 0, 9, 0)],
+    text: (p) => `La sua Presenza può scendere sotto 0 e conta così nel totale del quartiere${n(p, "amount") > 0 ? `; ha ${n(p, "amount")} Presenza in meno di quella scritta` : ""}.`,
+    build: (p) => ({
+      negative: true,
+      ...(n(p, "amount") > 0 ? { ongoing: (g: ZoneGame, self: ZoneUnit, add: (u: ZoneUnit, d: number) => void) => add(self, -n(p, "amount")) } : {}),
+    }),
   },
   {
     code: "ongoing_double",
@@ -2235,6 +2306,26 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     build: (p) => ({
       startTurn: (g, self) => {
         if (holds(g, self, s(p, "cond"))) changePresence(g, self, n(p, "amount"), self);
+      },
+    }),
+  },
+  {
+    code: "start_hook",
+    moment: "start_turn",
+    label: "Si aggancia a una tua carta",
+    params: [],
+    text: () => "All'inizio di ogni turno si aggancia alla tua altra carta più forte qui; quando questa carta viene spostata, quella la segue, se può.",
+    build: () => ({
+      startTurn: (g, self) => {
+        const board = computeBoard(g);
+        const best = allies(g, self, true).sort((x, y) => (board.presence.get(y.uid) ?? 0) - (board.presence.get(x.uid) ?? 0) || x.order - y.order)[0];
+        if (best) self.memo.hooked = best.uid;
+        else delete self.memo.hooked;
+      },
+      react: (g, self, ev) => {
+        if (ev.type !== "moved" || ev.unit !== self || self.memo.hooked === undefined) return;
+        const hooked = g.s.units.find((u) => u.uid === self.memo.hooked);
+        if (hooked && hooked.zone === ev.from) moveUnit(g, hooked, ev.to, self.side);
       },
     }),
   },
@@ -2649,21 +2740,76 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "react_moved",
     moment: "react",
     label: "Quando viene spostata",
-    params: [AMOUNT(2, 5), choice("mode", "Cosa succede", [{ value: "grow", label: "+N Presenza, ogni volta" }, { value: "destroy_from", label: "la prima volta distrugge il quartiere da cui parte" }])],
+    params: [AMOUNT(2, 5), choice("mode", "Cosa succede", [{ value: "grow", label: "+N Presenza, ogni volta" }, { value: "destroy_from", label: "la prima volta distrugge il quartiere da cui parte" }, { value: "switch_side", label: "passa dalla parte dell'avversario" }])],
     text: (p) =>
-      s(p, "mode") === "destroy_from"
+      s(p, "mode") === "switch_side"
+        ? "Ogni volta che viene spostata, passa dalla parte dell'avversario, se lì c'è posto."
+        : s(p, "mode") === "destroy_from"
         ? "La prima volta che viene spostata, distrugge il quartiere da cui è partita (tutte le carte lì vengono eliminate e nessuno può più giocarci)."
         : `Ogni volta che viene spostata: +${n(p, "amount")} Presenza.`,
     build: (p) => ({
       react: (g, self, ev) => {
         if (ev.type !== "moved" || ev.unit !== self) return;
         if (s(p, "mode") === "grow") changePresence(g, self, n(p, "amount"), self);
+        else if (s(p, "mode") === "switch_side") changeSide(g, self, null);
         else if (!self.memo.destroyedFrom) {
           self.memo.destroyedFrom = 1;
           destroyZone(g, ev.from, self.side);
         }
       },
     }),
+  },
+  {
+    code: "react_strongest_played",
+    moment: "react",
+    label: "Colpisce la carta più forte appena giocata",
+    params: [AMOUNT(1, 3)],
+    text: (p) =>
+      `Quando una carta appena giocata (di chiunque) è la più forte in gioco, perde ${n(p, "amount")} Presenza; poi perdono ${n(p, "amount")} Presenza anche tutte le carte già colpite così.`,
+    build: (p) => ({
+      react: (g, self, ev) => {
+        if (ev.type !== "arrived" || ev.unit === self || ev.unit.code === null) return;
+        const board = computeBoard(g);
+        const mine = board.presence.get(ev.unit.uid) ?? 0;
+        if (g.s.units.some((u) => u !== ev.unit && (board.presence.get(u.uid) ?? 0) > mine)) return;
+        const a = n(p, "amount");
+        changePresence(g, ev.unit, -a, self);
+        for (const u of [...g.s.units]) if (u !== ev.unit && self.memo[`hit:${u.uid}`]) changePresence(g, u, -a, self);
+        self.memo[`hit:${ev.unit.uid}`] = 1;
+      },
+    }),
+  },
+  {
+    code: "react_negative",
+    moment: "react",
+    label: "Si trasforma sotto 0",
+    params: [num("amount", "Presenza della nuova forma", 1, 15, 11)],
+    text: (p) => `La sua Presenza può scendere sotto 0; quando succede, diventa una forma senza effetto con ${n(p, "amount")} Presenza.`,
+    build: (p) => {
+      const check = (g: ZoneGame, self: ZoneUnit) => {
+        if (self.memo.transformed || presenceOf(g, self) >= 0) return;
+        self.memo.transformed = 1;
+        self.base = n(p, "amount");
+        self.bonus = 0;
+        self.effect = null;
+        log(g, `${self.name} si trasforma`, self.uid);
+      };
+      return {
+        negative: true,
+        react: (g, self, ev) => {
+          if (ev.type !== "drawn") check(g, self);
+        },
+        endTurn: check,
+      };
+    },
+  },
+  {
+    code: "deck_save",
+    moment: "react",
+    label: "Dal mazzo si sacrifica al posto di una tua carta",
+    params: [],
+    text: () => "Mentre è nel tuo mazzo: quando una tua carta sta per essere eliminata, questa salta in quel quartiere ed è eliminata al suo posto.",
+    build: () => ({ deckSave: true }),
   },
   {
     code: "react_discard",
@@ -2916,9 +3062,13 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "activate_move_self",
     moment: "activate",
     label: "Si sposta",
-    params: [num("amount", "Presenza in più dopo lo spostamento", 0, 5, 0)],
-    text: (p) => `Attivazione: spostala in un altro quartiere a tua scelta${n(p, "amount") > 0 ? `, poi +${n(p, "amount")} Presenza` : ""}.`,
+    params: [
+      num("amount", "Presenza in più dopo lo spostamento", 0, 5, 0),
+      choice("repeat", "Quante volte", [{ value: "match", label: "una volta per partita" }, { value: "turn", label: "una volta per turno, ogni turno" }]),
+    ],
+    text: (p) => `Attivazione${s(p, "repeat") === "turn" ? " (una volta per turno)" : ""}: spostala in un altro quartiere a tua scelta${n(p, "amount") > 0 ? `, poi +${n(p, "amount")} Presenza` : ""}.`,
     build: (p) => ({
+      activateEachTurn: s(p, "repeat") === "turn",
       canActivate: (g, self) => g.s.districts.some((_, z) => canMoveTo(g, self, z, self.side)),
       activate: (g, self) => {
         const zones = g.s.districts.map((_, z) => z).filter((z) => canMoveTo(g, self, z, self.side));
@@ -3328,6 +3478,14 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     }),
   },
   {
+    code: "drawn_not_before",
+    moment: "drawn",
+    label: "Non si pesca prima di un turno",
+    params: [num("turn", "Dal turno", 2, 6, 4)],
+    text: (p) => `Non si può pescare prima del turno ${n(p, "turn")}: fino ad allora le pescate la saltano e resta nel mazzo.`,
+    build: (p) => ({ drawFrom: n(p, "turn") }),
+  },
+  {
     code: "drawn_effect",
     moment: "drawn",
     label: "Agisce quando la peschi",
@@ -3401,6 +3559,9 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "token", label: "lascia qui una pedina con la sua stessa Presenza" },
         { value: "switch_side", label: "passa dalla parte dell'avversario" },
         { value: "vanish", label: "ha una possibilità su due di sparire" },
+        { value: "spread", label: "sposta la sua Presenza dove ti fa vincere quartieri" },
+        { value: "invert", label: "cambia segno ai tuoi totali in ogni quartiere" },
+        { value: "copy", label: "copia ogni altro effetto di fine partita" },
       ]),
       num("amount", "N", 1, 10, 3),
       choice("cond", "Quando", CONDITIONS),
@@ -3413,11 +3574,18 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
           token: "lascia in questo quartiere una pedina con la sua stessa Presenza, se c'è posto",
           switch_side: "passa dalla parte dell'avversario, se lì c'è posto",
           vanish: "ha una possibilità su due di sparire (esce dalla partita)",
+          spread: "sposta la sua Presenza sulle tue carte dei quartieri dove basta per passare in vantaggio, se così ne vinci di più",
+          invert: "il tuo totale in ogni quartiere cambia segno (un totale sotto 0 diventa positivo, uno positivo vale 0)",
         }[s(p, "mode")] ?? "";
+      if (s(p, "mode") === "copy") return `Ogni volta che un'altra carta (di chiunque) agisce a fine partita, anche questa fa lo stesso${when(p)}.`;
       return `A fine partita${when(p)}: ${what}.`;
     },
-    build: (p) => ({
-      gameEnd: (g, self) => {
+    build: (p) => {
+      const mode = s(p, "mode");
+      if (mode === "copy") return { copiesGameEnd: "all" as const };
+      return {
+      ...(mode === "invert" ? { invertsTotals: true } : {}),
+      gameEnd: (g: ZoneGame, self: ZoneUnit) => {
         if (!holds(g, self, s(p, "cond"))) return;
         const mode = s(p, "mode");
         const now = Math.max(0, presenceOf(g, self));
@@ -3425,9 +3593,12 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         else if (mode === "double") changePresence(g, self, now, self);
         else if (mode === "token") addToken(g, self.side, self.zone, "Copia", now);
         else if (mode === "switch_side") changeSide(g, self, null);
+        else if (mode === "spread") spreadPresence(g, self);
+        else if (mode === "invert") self.memo.inverted = 1;
         else if (g.rng() < 0.5) exile(g, self, null);
       },
-    }),
+      };
+    },
   },
   {
     code: "objective",
@@ -3440,45 +3611,80 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "hand", label: "avere almeno N carte in mano" },
         { value: "eliminated", label: "avere almeno N tue carte eliminate" },
         { value: "less_charge", label: "avere meno Carica dell'avversario (N non conta)" },
+        { value: "doubled", label: "avere almeno N altre tue carte in gioco con almeno il doppio della loro Presenza scritta" },
       ]),
       num("goalCount", "N", 1, 12, 2),
       choice("reward", "Ricompensa", [
         { value: "charge", label: "Carica in più per sempre" },
         { value: "draw", label: "pescare carte" },
         { value: "presence", label: "Presenza a tutte le tue carte in gioco" },
+        { value: "none", label: "nessuna: sblocca gli effetti «se hai completato l'obiettivo»" },
       ]),
       num("amount", "Quanto", 1, 3, 1),
     ],
     text: (p) => {
       const c = n(p, "goalCount");
       const goal =
-        { led: `condurre ${c} quartier${c === 1 ? "e" : "i"}`, in_play: `avere ${c} carte in gioco`, hand: `avere ${c} carte in mano`, eliminated: `avere ${c} tue carte eliminate`, less_charge: "avere meno Carica dell'avversario" }[s(p, "goal")] ?? "";
+        { led: `condurre ${c} quartier${c === 1 ? "e" : "i"}`, in_play: `avere ${c} carte in gioco`, hand: `avere ${c} carte in mano`, eliminated: `avere ${c} tue carte eliminate`, less_charge: "avere meno Carica dell'avversario", doubled: `avere ${c} altr${c === 1 ? "a tua carta" : "e tue carte"} in gioco con almeno il doppio della loro Presenza scritta` }[s(p, "goal")] ?? "";
       const a = n(p, "amount");
       const reward =
         { charge: `da ora hai +${a} Carica in ogni turno`, draw: `pesca ${a === 1 ? "una carta" : `${a} carte`}`, presence: `+${a} Presenza a tutte le tue carte in gioco` }[s(p, "reward")] ?? "";
+      if (s(p, "reward") === "none") return `Obiettivo (in mano o in gioco, a fine turno): ${goal}.`;
       return `Obiettivo (in mano o in gioco, a fine turno): ${goal}. Ricompensa, una volta: ${reward}.`;
     },
     build: (p) => ({
       objective: {
-        done: (g, side) => {
+        done: (g, side, _card, unit) => {
           const c = n(p, "goalCount");
           const goal = s(p, "goal");
           if (goal === "led") return zonesLed(g, side) >= c;
           if (goal === "in_play") return unitsOf(g, side).length >= c;
           if (goal === "hand") return g.s.sides[side].hand.length >= c;
           if (goal === "less_charge") return g.s.sides[side].charge < g.s.sides[otherSide(side)].charge;
+          if (goal === "doubled") {
+            const board = computeBoard(g);
+            return unitsOf(g, side).filter((u) => u !== unit && u.code !== null && u.base > 0 && (board.presence.get(u.uid) ?? 0) >= 2 * u.base).length >= c;
+          }
           return g.s.sides[side].eliminated.length >= c;
         },
         reward: (g, side) => {
           const a = n(p, "amount");
           if (s(p, "reward") === "charge") addLastingCharge(g, side, a);
           else if (s(p, "reward") === "draw") for (let i = 0; i < a; i++) drawCard(g, side);
+          else if (s(p, "reward") === "none") return;
           else for (const u of unitsOf(g, side)) changePresence(g, u, a, null);
         },
       },
     }),
   },
 ];
+
+/** Elixir: its Presenza goes, a district at a time, where it is just enough to take the lead (the cheapest first). */
+function spreadPresence(g: ZoneGame, self: ZoneUnit): void {
+  const led = (copy: ZoneGame) => zoneLeaders(copy).filter((w) => w === self.side).length;
+  const before = led(g);
+  const pool = Math.max(0, presenceOf(g, self));
+  if (pool === 0) return;
+  const gifts: [ZoneUnit, number][] = [[self, -pool]];
+  self.bonus -= pool;
+  let left = pool;
+  const board = computeBoard(g);
+  const needs = board.totals
+    .map((t, zone) => ({ zone, need: t[otherSide(self.side)] - t[self.side] + 1 }))
+    .filter((x) => x.need > 0 && !g.s.districts[x.zone].destroyed)
+    .sort((x, y) => x.need - y.need || x.zone - y.zone);
+  for (const { zone, need } of needs) {
+    if (need > left) break;
+    const to = zone === self.zone ? self : unitsIn(g, zone, self.side).filter((u) => !effectOf(g, u)?.fixed).sort((x, y) => x.order - y.order)[0];
+    if (!to) continue;
+    to.bonus += need;
+    gifts.push([to, need]);
+    left -= need;
+  }
+  self.bonus += left;
+  if (led(g) <= before) for (const [u, d] of gifts) u.bonus -= d;
+  else log(g, `${self.name} sposta la sua Presenza`, self.uid);
+}
 
 function randomOtherZoneExists(g: ZoneGame, u: ZoneUnit, by: Side): boolean {
   return g.s.districts.some((_, z) => canMoveTo(g, u, z, by));
@@ -3685,6 +3891,15 @@ export function mergeZoneEffects(parts: ZoneEffect[]): ZoneEffect {
   if (parts.some((p) => p.fixed)) out.fixed = true;
   if (parts.some((p) => p.enterFull)) out.enterFull = true;
   if (parts.some((p) => p.doublesOngoing)) out.doublesOngoing = true;
+  const rule = parts.find((p) => p.rule)?.rule;
+  if (rule) out.rule = rule;
+  if (parts.some((p) => p.negative)) out.negative = true;
+  if (parts.some((p) => p.invertsTotals)) out.invertsTotals = true;
+  if (parts.some((p) => p.deckSave)) out.deckSave = true;
+  const drawFrom = parts.map((p) => p.drawFrom).filter((d): d is number => d !== undefined);
+  if (drawFrom.length) out.drawFrom = Math.max(...drawFrom);
+  const copies = parts.map((p) => p.copiesGameEnd).filter((c) => c !== undefined);
+  if (copies.length) out.copiesGameEnd = copies.includes("all") ? "all" : "you";
   const caps = parts.map((p) => p.capOpponents).filter((c): c is number => c !== undefined);
   if (caps.length) out.capOpponents = Math.min(...caps);
   return out;
