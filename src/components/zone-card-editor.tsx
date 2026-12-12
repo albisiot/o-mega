@@ -11,6 +11,7 @@ import {
   checkZoneCardEffect,
   defaultZoneParams,
   describeZoneCardEffect,
+  ZONE_AFTER_OBJECTIVE_MOMENTS,
   ZONE_CARD_PROPOSALS,
   ZONE_EFFECT_TEMPLATES,
   ZONE_MAX_CARD_EFFECTS,
@@ -46,6 +47,7 @@ function problemOf(effects: ZoneEffectSpec[] | null): string | null {
     if (reason === "two objectives") return "Una carta può avere un solo «Obiettivo».";
     if (reason === "own effect twice") return "L'effetto originale c'è già.";
     if (reason === "no effect among others") return "«Nessun effetto» non si può unire ad altri effetti.";
+    if (reason === "reward without objective") return "«Solo dopo l'obiettivo» vuole un «Obiettivo» tra gli effetti della carta.";
     return "Un valore non va bene.";
   }
 }
@@ -147,6 +149,7 @@ export function ZoneCardEditor({
                     ownText={own?.text ?? null}
                     ownTaken={effects.some((e, i) => i !== index && e.template === ZONE_OWN_EFFECT)}
                     alone={alone}
+                    objective={effects.some((e, i) => i !== index && zoneEffectTemplate(e.template)?.moment === "objective")}
                     onChange={(next) => setAt(index, next)}
                     onRemove={() => removeAt(index)}
                   />
@@ -199,6 +202,7 @@ function EffectBlock({
   ownText,
   ownTaken,
   alone,
+  objective,
   onChange,
   onRemove,
 }: {
@@ -211,6 +215,8 @@ function EffectBlock({
   ownTaken: boolean;
   /** The only effect: «Nessun effetto» is allowed. */
   alone: boolean;
+  /** Another effect of the list is an «Obiettivo»: this one may wait for it. */
+  objective: boolean;
   onChange: (spec: ZoneEffectSpec) => void;
   onRemove: () => void;
 }) {
@@ -229,8 +235,10 @@ function EffectBlock({
       if (def.kind === "number" && typeof old === "number" && old >= def.min && old <= def.max) params[def.key] = old;
       if (def.kind === "choice" && typeof old === "string" && def.options.some((o) => o.value === old)) params[def.key] = old;
     }
-    onChange({ template: t.code, params });
+    // «Solo dopo l'obiettivo» stays on while the new kind can wait for it.
+    onChange(spec.after && ZONE_AFTER_OBJECTIVE_MOMENTS.includes(t.moment) ? { template: t.code, params, after: spec.after } : { template: t.code, params });
   };
+  const canWait = !isOwn && !!template && ZONE_AFTER_OBJECTIVE_MOMENTS.includes(template.moment) && (objective || !!spec.after);
   const pickMoment = (value: string) => {
     if (value === OWN) return onChange({ template: ZONE_OWN_EFFECT, params: {} });
     const first = ZONE_EFFECT_TEMPLATES.find((t) => t.moment === (value as ZoneTemplateMoment));
@@ -262,6 +270,22 @@ function EffectBlock({
         </Field>
       )}
       {isOwn && ownText && <p className="text-[12px] leading-4 text-muted">{ownText}</p>}
+      {canWait && (
+        <label className="flex items-start gap-2 text-[12px] font-bold leading-4">
+          <input
+            type="checkbox"
+            checked={spec.after === "objective"}
+            onChange={(event) => onChange(event.target.checked ? { ...spec, after: "objective" } : { template: spec.template, params: spec.params })}
+            className="mt-0.5 size-4 shrink-0 accent-comic-yellow"
+          />
+          <span>
+            Solo dopo l&apos;obiettivo
+            <span className="block font-normal text-muted">
+              {template?.moment === "arrive" ? "Agisce quando completi l'obiettivo della carta (o al suo arrivo, se è già completato)." : "Vale solo da quando hai completato l'obiettivo della carta."}
+            </span>
+          </span>
+        </label>
+      )}
       {template?.params.map((def) => (
         <ParamField
           key={`${template.code}-${def.key}`}

@@ -903,7 +903,7 @@ export function makeUnit(g: ZoneGame, side: Side, zone: number, card: ZoneCard):
     cost: card.cost,
     base: card.presence,
     bonus: 0,
-    effect: card.code in g.fx ? card.code : null,
+    effect: card.code in g.fx ? (g.s.sides[side].objectives.includes(card.code) && `${card.code}+obj` in g.fx ? `${card.code}+obj` : card.code) : null,
     silenced: false,
     turn: g.s.turn,
     order: g.s.nextOrder++,

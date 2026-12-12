@@ -73,7 +73,15 @@ import { ZONE_CARD_PROPOSALS } from "./zones-cards.ts";
 import { peekNextThreat, seeDeckTop, seeRandomHandCards, seeWholeHand } from "./zones-intel.ts";
 
 /** A card's effect as the admin set it: a template and its values. */
-export type ZoneEffectSpec = { template: string; params: Record<string, number | string> };
+/**
+ * One effect: a template and its values. `after: "objective"`: it counts only once the card's
+ * «Obiettivo» is done (another effect of the same card); an «All'arrivo» one acts when the objective
+ * is done, or on arrival if it already was (ZONE_AFTER_OBJECTIVE_MOMENTS).
+ */
+export type ZoneEffectSpec = { template: string; params: Record<string, number | string>; after?: "objective" };
+
+/** The moments of the effects that can wait for the card's «Obiettivo». */
+export const ZONE_AFTER_OBJECTIVE_MOMENTS: readonly ZoneTemplateMoment[] = ["arrive", "ongoing", "end_turn", "start_turn", "react", "activate", "game_end"];
 
 /**
  * A card's effects as the admin set them, in the order they act: one or more specs. A single spec
@@ -484,6 +492,91 @@ function perCount(g: ZoneGame, self: ZoneUnit, per: string): number {
 // The templates
 
 const AMOUNT = (def = 2, max = 10) => num("amount", "Quanto", 1, max, def);
+
+
+/**
+ * The goals of «Obiettivo»: N is `goalCount`. `unit` is the card in play, null while it is in the
+ * hand (the goals about «questa carta» are then not met).
+ */
+const OBJECTIVE_GOALS: { value: string; label: string; text: (c: number) => string; done: (g: ZoneGame, side: Side, unit: ZoneUnit | null, c: number) => boolean }[] = (() => {
+  const mine = (g: ZoneGame, side: Side) => unitsOf(g, side).filter((u) => u.code !== null);
+  const most = (values: (string | number | null)[]) => {
+    const counts = new Map<string | number, number>();
+    for (const v of values) if (v !== null) counts.set(v, (counts.get(v) ?? 0) + 1);
+    return Math.max(0, ...counts.values());
+  };
+  const cards = (c: number, what: string) => `${c} ${c === 1 ? "carta" : "carte"}${what}`;
+  return [
+    { value: "led", label: "condurre almeno N quartieri", text: (c) => `condurre ${c} quartier${c === 1 ? "e" : "i"}`, done: (g, side, _u, c) => zonesLed(g, side) >= c },
+    { value: "led_more", label: "condurre più quartieri dell'avversario (N non conta)", text: () => "condurre più quartieri dell'avversario", done: (g, side) => zonesLed(g, side) > zonesLed(g, otherSide(side)) },
+    { value: "led_center", label: "condurre il quartiere centrale (N non conta)", text: () => "condurre il quartiere centrale", done: (g, side) => zoneLeaders(g)[Math.floor(g.s.districts.length / 2)] === side },
+    { value: "led_here", label: "condurre il quartiere di questa carta, in gioco (N non conta)", text: () => "condurre il quartiere di questa carta, con lei in gioco", done: (g, side, u) => !!u && zoneLeaders(g)[u.zone] === side },
+    { value: "in_play", label: "avere almeno N carte in gioco", text: (c) => `avere ${cards(c, "")} in gioco`, done: (g, side, _u, c) => unitsOf(g, side).length >= c },
+    { value: "zones_present", label: "avere carte in almeno N quartieri", text: (c) => `avere carte in ${c} quartier${c === 1 ? "e" : "i"}`, done: (g, side, _u, c) => g.s.districts.filter((_, z) => unitsIn(g, z, side).length > 0).length >= c },
+    { value: "full_zone", label: "avere tutti i posti pieni in almeno N quartieri", text: (c) => `avere tutti i posti pieni in ${c} quartier${c === 1 ? "e" : "i"}`, done: (g, side, _u, c) => g.s.districts.filter((_, z) => unitsIn(g, z, side).length >= g.s.rules.slots).length >= c },
+    { value: "tokens", label: "avere almeno N pedine in gioco", text: (c) => `avere ${c} pedin${c === 1 ? "a" : "e"} in gioco`, done: (g, side, _u, c) => unitsOf(g, side).filter((u) => u.code === null).length >= c },
+    { value: "hand", label: "avere almeno N carte in mano", text: (c) => `avere ${cards(c, "")} in mano`, done: (g, side, _u, c) => g.s.sides[side].hand.length >= c },
+    { value: "hand_low", label: "avere al massimo N carte in mano", text: (c) => `avere al massimo ${cards(c, "")} in mano`, done: (g, side, _u, c) => g.s.sides[side].hand.length <= c },
+    { value: "deck_low", label: "avere al massimo N carte nel mazzo", text: (c) => `avere al massimo ${cards(c, "")} nel mazzo`, done: (g, side, _u, c) => g.s.sides[side].deck.length <= c },
+    { value: "eliminated", label: "avere almeno N tue carte eliminate", text: (c) => `avere ${c} ${c === 1 ? "tua carta eliminata" : "tue carte eliminate"}`, done: (g, side, _u, c) => g.s.sides[side].eliminated.length >= c },
+    { value: "foe_eliminated", label: "avere almeno N carte avversarie eliminate", text: (c) => `avere ${cards(c, " avversari" + (c === 1 ? "a eliminata" : "e eliminate"))}`, done: (g, side, _u, c) => g.s.sides[otherSide(side)].eliminated.length >= c },
+    { value: "discarded", label: "avere scartato almeno N carte", text: (c) => `avere scartato ${cards(c, "")}`, done: (g, side, _u, c) => g.s.sides[side].discarded.length >= c },
+    { value: "drawn", label: "avere pescato almeno N carte dopo la mano iniziale", text: (c) => `avere pescato ${cards(c, "")} dopo la mano iniziale`, done: (g, side, _u, c) => (g.s.sides[side].counts?.drawn ?? 0) >= c },
+    { value: "returned", label: "avere avuto almeno N carte tornate in mano", text: (c) => `avere avuto ${cards(c, c === 1 ? " tornata" : " tornate")} in mano`, done: (g, side, _u, c) => (g.s.sides[side].counts?.returned ?? 0) >= c },
+    { value: "charge", label: "avere almeno N Carica", text: (c) => `avere ${c} Carica`, done: (g, side, _u, c) => g.s.sides[side].charge >= c },
+    { value: "unspent", label: "avere almeno N Carica avanzata", text: (c) => `avere ${c} Carica avanzata`, done: (g, side, _u, c) => unspentCharge(g, side) >= c },
+    { value: "less_charge", label: "avere meno Carica dell'avversario (N non conta)", text: () => "avere meno Carica dell'avversario", done: (g, side) => g.s.sides[side].charge < g.s.sides[otherSide(side)].charge },
+    { value: "turn", label: "arrivare al turno N", text: (c) => `arrivare al turno ${c}`, done: (g, _side, _u, c) => g.s.turn >= c },
+    { value: "total", label: "avere almeno N Presenza in tutto", text: (c) => `avere ${c} Presenza in tutto`, done: (g, side, _u, c) => computeBoard(g).totals.reduce((sum, t) => sum + t[side], 0) >= c },
+    { value: "zone_total", label: "avere almeno N Presenza in un quartiere", text: (c) => `avere ${c} Presenza in un quartiere`, done: (g, side, _u, c) => computeBoard(g).totals.some((t) => t[side] >= c) },
+    { value: "strong", label: "avere in gioco una carta con almeno N Presenza", text: (c) => `avere in gioco una carta con ${c} Presenza`, done: (g, side, _u, c) => {
+      const board = computeBoard(g);
+      return unitsOf(g, side).some((u) => (board.presence.get(u.uid) ?? 0) >= c);
+    } },
+    { value: "doubled", label: "avere almeno N altre tue carte in gioco con almeno il doppio della loro Presenza scritta", text: (c) => `avere ${c} altr${c === 1 ? "a tua carta" : "e tue carte"} in gioco con almeno il doppio della loro Presenza scritta`, done: (g, side, unit, c) => {
+      const board = computeBoard(g);
+      return unitsOf(g, side).filter((u) => u !== unit && u.code !== null && u.base > 0 && (board.presence.get(u.uid) ?? 0) >= 2 * u.base).length >= c;
+    } },
+    { value: "families", label: "avere in gioco carte di almeno N famiglie diverse", text: (c) => `avere in gioco carte di ${c} famigli${c === 1 ? "a" : "e"} divers${c === 1 ? "a" : "e"}`, done: (g, side, _u, c) => new Set(mine(g, side).map((u) => u.family).filter((f) => f !== null)).size >= c },
+    { value: "same_family", label: "avere in gioco almeno N carte della stessa famiglia", text: (c) => `avere in gioco ${cards(c, " della stessa famiglia")}`, done: (g, side, _u, c) => most(mine(g, side).map((u) => u.family)) >= c },
+    { value: "same_faction", label: "avere in gioco almeno N carte della stessa fazione", text: (c) => `avere in gioco ${cards(c, " della stessa fazione")}`, done: (g, side, _u, c) => most(mine(g, side).map((u) => u.faction)) >= c },
+    { value: "same_cost", label: "avere in gioco almeno N carte con lo stesso Costo", text: (c) => `avere in gioco ${cards(c, " con lo stesso Costo")}`, done: (g, side, _u, c) => most(mine(g, side).map((u) => u.cost)) >= c },
+    { value: "ongoing_cards", label: "avere in gioco almeno N carte «Sempre»", text: (c) => `avere in gioco ${cards(c, " «Sempre»")}`, done: (g, side, _u, c) => mine(g, side).filter((u) => momentOfCard(g, u.code) === "ongoing").length >= c },
+    { value: "arrive_cards", label: "avere in gioco almeno N carte «All'arrivo»", text: (c) => `avere in gioco ${cards(c, " «All'arrivo»")}`, done: (g, side, _u, c) => mine(g, side).filter((u) => momentOfCard(g, u.code) === "arrive").length >= c },
+    { value: "objectives", label: "avere completato almeno N altri obiettivi", text: (c) => `avere completato ${c} altr${c === 1 ? "o obiettivo" : "i obiettivi"}`, done: (g, side, _u, c) => g.s.sides[side].objectives.length >= c },
+  ];
+})();
+
+/**
+ * The rewards of «Obiettivo», once: `amount` is «Quanto». Anything else a card can do goes in its
+ * other effects marked «Solo dopo l'obiettivo» (ZoneEffectSpec.after).
+ */
+const OBJECTIVE_REWARDS: { value: string; label: string; text: (a: number) => string; give: (g: ZoneGame, side: Side, unit: ZoneUnit | null, a: number) => void }[] = [
+  { value: "charge", label: "Carica in più per sempre", text: (a) => `da ora hai +${a} Carica in ogni turno`, give: (g, side, _u, a) => addLastingCharge(g, side, a) },
+  { value: "charge_next", label: "Carica in più nel prossimo turno", text: (a) => `+${a} Carica nel prossimo turno`, give: (g, side, _u, a) => void g.s.marks.push({ kind: "charge", side, turn: g.s.turn + 1, delta: a }) },
+  { value: "draw", label: "pescare carte", text: (a) => `pesca ${a === 1 ? "una carta" : `${a} carte`}`, give: (g, side, _u, a) => {
+    for (let i = 0; i < a; i++) drawCard(g, side);
+  } },
+  { value: "presence", label: "Presenza a tutte le tue carte in gioco", text: (a) => `+${a} Presenza a tutte le tue carte in gioco`, give: (g, side, _u, a) => {
+    for (const u of unitsOf(g, side)) changePresence(g, u, a, null);
+  } },
+  { value: "self", label: "Presenza a questa carta, se è in gioco", text: (a) => `+${a} Presenza a questa carta, se è in gioco`, give: (g, _side, u, a) => void (u && changePresence(g, u, a, u)) },
+  { value: "weaken_foes", label: "Presenza in meno a tutte le carte avversarie", text: (a) => `tutte le carte avversarie perdono ${a} Presenza`, give: (g, side, u, a) => {
+    for (const x of unitsOf(g, otherSide(side))) changePresence(g, x, -a, u);
+  } },
+  { value: "hand_presence", label: "Presenza alle carte in mano", text: (a) => `+${a} Presenza alle carte che hai in mano`, give: (g, side, _u, a) => {
+    for (const h of g.s.sides[side].hand) h.bonus += a;
+  } },
+  { value: "hand_cheaper", label: "Costo in meno alle carte in mano", text: (a) => `le carte che hai in mano costano ${a} in meno`, give: (g, side, _u, a) => {
+    for (const h of g.s.sides[side].hand) h.costDelta -= a;
+  } },
+  { value: "tokens", label: "una pedina in ogni quartiere dove c'è posto", text: (a) => `una pedina con ${a} Presenza in ogni quartiere dove hai posto`, give: (g, side, _u, a) => {
+    g.s.districts.forEach((d, z) => {
+      if (!d.destroyed) addToken(g, side, z, "Rinforzo", a);
+    });
+  } },
+  { value: "none", label: "nessuna: solo gli effetti «Solo dopo l'obiettivo» e «se hai completato l'obiettivo»", text: () => "", give: () => {} },
+];
 
 export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
   {
@@ -3605,55 +3698,23 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     moment: "objective",
     label: "Obiettivo con ricompensa",
     params: [
-      choice("goal", "Obiettivo", [
-        { value: "led", label: "condurre almeno N quartieri" },
-        { value: "in_play", label: "avere almeno N carte in gioco" },
-        { value: "hand", label: "avere almeno N carte in mano" },
-        { value: "eliminated", label: "avere almeno N tue carte eliminate" },
-        { value: "less_charge", label: "avere meno Carica dell'avversario (N non conta)" },
-        { value: "doubled", label: "avere almeno N altre tue carte in gioco con almeno il doppio della loro Presenza scritta" },
-      ]),
-      num("goalCount", "N", 1, 12, 2),
-      choice("reward", "Ricompensa", [
-        { value: "charge", label: "Carica in più per sempre" },
-        { value: "draw", label: "pescare carte" },
-        { value: "presence", label: "Presenza a tutte le tue carte in gioco" },
-        { value: "none", label: "nessuna: sblocca gli effetti «se hai completato l'obiettivo»" },
-      ]),
-      num("amount", "Quanto", 1, 3, 1),
+      choice("goal", "Obiettivo", OBJECTIVE_GOALS.map(({ value, label }) => ({ value, label }))),
+      num("goalCount", "N", 0, 40, 2),
+      choice("reward", "Ricompensa", OBJECTIVE_REWARDS.map(({ value, label }) => ({ value, label }))),
+      num("amount", "Quanto", 1, 5, 1),
     ],
     text: (p) => {
       const c = n(p, "goalCount");
-      const goal =
-        { led: `condurre ${c} quartier${c === 1 ? "e" : "i"}`, in_play: `avere ${c} carte in gioco`, hand: `avere ${c} carte in mano`, eliminated: `avere ${c} tue carte eliminate`, less_charge: "avere meno Carica dell'avversario", doubled: `avere ${c} altr${c === 1 ? "a tua carta" : "e tue carte"} in gioco con almeno il doppio della loro Presenza scritta` }[s(p, "goal")] ?? "";
       const a = n(p, "amount");
-      const reward =
-        { charge: `da ora hai +${a} Carica in ogni turno`, draw: `pesca ${a === 1 ? "una carta" : `${a} carte`}`, presence: `+${a} Presenza a tutte le tue carte in gioco` }[s(p, "reward")] ?? "";
-      if (s(p, "reward") === "none") return `Obiettivo (in mano o in gioco, a fine turno): ${goal}.`;
-      return `Obiettivo (in mano o in gioco, a fine turno): ${goal}. Ricompensa, una volta: ${reward}.`;
+      const goal = OBJECTIVE_GOALS.find((x) => x.value === s(p, "goal"))?.text(c) ?? "";
+      const reward = OBJECTIVE_REWARDS.find((x) => x.value === s(p, "reward"))?.text(a) ?? "";
+      const head = `Obiettivo (in mano o in gioco, a fine turno): ${goal}.`;
+      return s(p, "reward") === "none" ? head : `${head} Ricompensa, una volta: ${reward}.`;
     },
     build: (p) => ({
       objective: {
-        done: (g, side, _card, unit) => {
-          const c = n(p, "goalCount");
-          const goal = s(p, "goal");
-          if (goal === "led") return zonesLed(g, side) >= c;
-          if (goal === "in_play") return unitsOf(g, side).length >= c;
-          if (goal === "hand") return g.s.sides[side].hand.length >= c;
-          if (goal === "less_charge") return g.s.sides[side].charge < g.s.sides[otherSide(side)].charge;
-          if (goal === "doubled") {
-            const board = computeBoard(g);
-            return unitsOf(g, side).filter((u) => u !== unit && u.code !== null && u.base > 0 && (board.presence.get(u.uid) ?? 0) >= 2 * u.base).length >= c;
-          }
-          return g.s.sides[side].eliminated.length >= c;
-        },
-        reward: (g, side) => {
-          const a = n(p, "amount");
-          if (s(p, "reward") === "charge") addLastingCharge(g, side, a);
-          else if (s(p, "reward") === "draw") for (let i = 0; i < a; i++) drawCard(g, side);
-          else if (s(p, "reward") === "none") return;
-          else for (const u of unitsOf(g, side)) changePresence(g, u, a, null);
-        },
+        done: (g, side, _card, unit) => OBJECTIVE_GOALS.find((x) => x.value === s(p, "goal"))?.done(g, side, unit, n(p, "goalCount")) ?? false,
+        reward: (g, side, _card, unit) => OBJECTIVE_REWARDS.find((x) => x.value === s(p, "reward"))?.give(g, side, unit, n(p, "amount")),
       },
     }),
   },
@@ -3708,9 +3769,10 @@ export function defaultZoneParams(template: ZoneEffectTemplate): Params {
  */
 export function checkZoneEffectSpec(value: unknown): ZoneEffectSpec {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid effect");
-  const { template: code, params } = value as { template?: unknown; params?: unknown };
+  const { template: code, params, after } = value as { template?: unknown; params?: unknown; after?: unknown };
   const template = typeof code === "string" ? zoneEffectTemplate(code) : null;
   if (!template) throw new Error("unknown effect template");
+  if (after !== undefined && after !== null && (after !== "objective" || !ZONE_AFTER_OBJECTIVE_MOMENTS.includes(template.moment))) throw new Error("invalid effect values");
   const given = params === undefined || params === null ? {} : params;
   if (typeof given !== "object" || Array.isArray(given)) throw new Error("invalid effect values");
   const out: Params = {};
@@ -3727,19 +3789,25 @@ export function checkZoneEffectSpec(value: unknown): ZoneEffectSpec {
       out[def.key] = v;
     }
   }
-  return { template: template.code, params: out };
+  return after === "objective" ? { template: template.code, params: out, after } : { template: template.code, params: out };
 }
 
 /** The text on the card for a spec; null for «Nessun effetto». */
 export function describeZoneEffectSpec(spec: ZoneEffectSpec): string | null {
   const template = zoneEffectTemplate(spec.template);
   if (!template || template.code === "none") return null;
-  return template.text(spec.params);
+  const text = template.text(spec.params);
+  if (spec.after !== "objective") return text;
+  // «Pesca…» → «pesca…», but not a number or «+2».
+  const rest = /^[A-ZÈ]/.test(text) && !/^[A-Z]{2}/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
+  if (template.moment === "arrive") return `Quando completi l'obiettivo (o al suo arrivo, se l'hai già completato): ${rest}`;
+  return `Dopo l'obiettivo, ${rest}`;
 }
 
 /** The moment a spec's effect acts in. */
 export function zoneEffectSpecMoment(spec: ZoneEffectSpec): ZoneTemplateMoment | null {
-  return zoneEffectTemplate(spec.template)?.moment ?? null;
+  const moment = zoneEffectTemplate(spec.template)?.moment ?? null;
+  return spec.after === "objective" && moment === "arrive" ? "objective" : moment;
 }
 
 /**
@@ -3766,6 +3834,7 @@ export function checkZoneCardEffect(value: unknown): ZoneEffectSpec[] {
     if (count((x) => zoneEffectTemplate(x.template)?.moment === "activate") > 1) throw new Error("two activations");
     if (count((x) => zoneEffectTemplate(x.template)?.moment === "objective") > 1) throw new Error("two objectives");
   }
+  if (specs.some((x) => x.after) && !specs.some((x) => zoneEffectTemplate(x.template)?.moment === "objective")) throw new Error("reward without objective");
   return specs;
 }
 
@@ -3921,8 +3990,14 @@ export function zoneEffectsWithSpecs(base: ZoneEffects, specs: Record<string, Zo
       continue;
     }
     const parts: ZoneEffect[] = [];
+    const later: ZoneEffect[] = [];
     for (const spec of list) {
       if (spec.template === "none") continue;
+      if (spec.after) {
+        const template = zoneEffectTemplate(spec.template)!;
+        later.push({ ...template.build(spec.params), moment: template.moment });
+        continue;
+      }
       if (spec.template === ZONE_OWN_EFFECT) {
         const own = base[code];
         if (!own) continue;
@@ -3935,8 +4010,25 @@ export function zoneEffectsWithSpecs(base: ZoneEffects, specs: Record<string, Zo
     }
     if (parts.length === 0) delete out[code];
     else out[code] = mergeZoneEffects(parts);
+    if (later.length > 0 && out[code]?.objective) {
+      // Once the objective is done the card uses `CODE+obj`: its effects with the later ones.
+      const done = `${code}+obj`;
+      const arrive = mergeZoneEffects(later).arrive;
+      const objective = out[code].objective!;
+      const withReward: ZoneEffect["objective"] = {
+        done: objective.done,
+        reward: (g, side, card, unit) => {
+          objective.reward(g, side, card, unit);
+          if (!unit || unit.effect !== code) return;
+          unit.effect = done;
+          arrive?.(g, unit);
+        },
+      };
+      out[code] = { ...out[code], objective: withReward };
+      out[done] = { ...mergeZoneEffects([...parts, ...later]), objective: withReward };
+    }
     // Franklin Richards: the same effect with every number one higher, for the card that gets it.
-    const plus = list.filter((spec) => spec.template !== "none" && spec.template !== ZONE_OWN_EFFECT);
+    const plus = list.filter((spec) => spec.template !== "none" && spec.template !== ZONE_OWN_EFFECT && !spec.after);
     if (plus.length === list.length && plus.length > 0) {
       out[`${code}+1`] = mergeZoneEffects(
         plus.map((spec) => {

@@ -28,6 +28,7 @@ import {
   zonePlayCost,
   type ZoneCard,
   type ZoneGame,
+  type ZoneUnit,
   type ZoneRules,
 } from "./zones.ts";
 import { chooseZoneBotActivations, chooseZoneBotPlays } from "./zones-ai.ts";
@@ -1631,6 +1632,74 @@ describe("the EDITOR's effect templates", () => {
       const mine = k.s.units.filter((u) => u.side === "a" && u.turn === k.s.turn);
       expect(k.s.units.filter((u) => u.side === "a").length).toBeGreaterThan(arrivedBefore);
       expect(mine.every((u) => u.turn === k.s.turn)).toBe(true);
+    });
+  });
+
+  describe("objectives: more goals, more rewards, effects that wait for them", () => {
+    it("checks the new goals", () => {
+      const goal = (goalName: string, goalCount: number) => ({ OBJ: spec("objective", { goal: goalName, goalCount, reward: "none", amount: 1 }) });
+      const done = (g: ZoneGame, unit: ZoneUnit | null = null) => g.fx.OBJ.objective!.done(g, "a", card("OBJ", 1, 1), unit);
+      let g = game(goal("same_cost", 2));
+      startZoneTurn(g);
+      place(g, "a", 0, card("X", 3, 1));
+      expect(done(g)).toBe(false);
+      place(g, "a", 1, card("Y", 3, 1));
+      expect(done(g)).toBe(true);
+      g = game(goal("strong", 10));
+      startZoneTurn(g);
+      place(g, "a", 0, card("X", 3, 6));
+      expect(done(g)).toBe(false);
+      place(g, "a", 0, card("Z", 3, 12));
+      expect(done(g)).toBe(true);
+      g = game(goal("led_here", 1));
+      startZoneTurn(g);
+      const u = place(g, "a", 2, card("OBJ", 1, 5));
+      expect([done(g), done(g, u)]).toEqual([false, true]);
+      g = game(goal("turn", 3));
+      startZoneTurn(g);
+      expect(done(g)).toBe(false);
+      g.s.turn = 3;
+      expect(done(g)).toBe(true);
+    });
+
+    it("gives the new rewards", () => {
+      const g = game({ OBJ: spec("objective", { goal: "in_play", goalCount: 1, reward: "hand_cheaper", amount: 2 }) });
+      startZoneTurn(g);
+      const h = addToHand(g, "a", card("H", 4, 2))!;
+      place(g, "a", 0, card("OBJ", 1, 1));
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(h.costDelta).toBe(-2);
+    });
+
+    it("runs the effects marked «Solo dopo l'obiettivo» once it is done", () => {
+      const effects = [
+        spec("objective", { goal: "in_play", goalCount: 2, reward: "none", amount: 1 }),
+        { ...spec("arrive_presence", { target: "self", amount: 3, cond: "always" }), after: "objective" as const },
+        { ...spec("ongoing_self", { amount: 5, cond: "always" }), after: "objective" as const },
+      ];
+      expect(checkZoneCardEffect(effects).map((x) => x.after ?? null)).toEqual([null, "objective", "objective"]);
+      expect(() => checkZoneCardEffect([{ ...spec("arrive_presence"), after: "objective" }])).toThrow("reward without objective");
+      expect(() => checkZoneCardEffect([spec("objective"), { ...spec("hand_cost"), after: "objective" }])).toThrow();
+      const g = game({ OBJ: effects });
+      startZoneTurn(g);
+      const obj = place(g, "a", 0, card("OBJ", 2, 2));
+      g.fx.OBJ.arrive?.(g, obj);
+      const p0 = computeBoard(g).presence.get(obj.uid)!;
+      expect(obj.bonus).toBe(0);
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(computeBoard(g).presence.get(obj.uid)).toBe(p0);
+      place(g, "a", 1, card("X", 1, 1));
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect(obj.effect).toBe("OBJ+obj");
+      expect(obj.bonus).toBe(3);
+      expect(computeBoard(g).presence.get(obj.uid)).toBe(p0 + 3 + 5);
+      startZoneTurn(g);
+      const second = addToHand(g, "a", card("OBJ", 2, 2))!;
+      g.s.sides.a.charge = 9;
+      resolveZoneTurn(g, { a: [{ hid: second.hid, zone: 2 }], b: [] });
+      const copy = g.s.units.find((u) => u !== obj && u.code === "OBJ")!;
+      expect([copy.effect, copy.bonus]).toEqual(["OBJ+obj", 3]);
+      expect(describeZoneCardEffect("OBJ", effects).map((part) => part.text.slice(0, 18))).toEqual(["Obiettivo (in mano", "Quando completi l'", "Dopo l'obiettivo, "]);
     });
   });
 
