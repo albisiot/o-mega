@@ -37,6 +37,9 @@ import { isZoneMatchOver, playZoneTurn, replayZoneMatch, startZoneMatch, zoneVie
 import { ZoneChoiceNeeded } from "./zones-choice.ts";
 import {
   checkZoneCardEffect,
+  ZONE_REACT_TRIGGERS,
+  zoneEffectSpecMoment,
+  zoneOnMoment,
   checkZoneEffectSpec,
   defaultZoneParams,
   describeZoneCardEffect,
@@ -1633,6 +1636,67 @@ describe("the EDITOR's effect templates", () => {
       expect(k.s.units.filter((u) => u.side === "a").length).toBeGreaterThan(arrivedBefore);
       expect(mine.every((u) => u.turn === k.s.turn)).toBe(true);
     });
+  });
+
+  describe("«All'arrivo» effects at other moments", () => {
+    const moved = (template: string, params: Record<string, number | string>, on: string) => ({ ...spec(template, params), on });
+
+    it("checks, describes and builds them", () => {
+      expect(checkZoneEffectSpec(moved("arrive_draw", { count: 2 }, "end_turn"))).toEqual({ template: "arrive_draw", params: { count: 2 }, on: "end_turn" });
+      expect(() => checkZoneEffectSpec({ ...spec("end_grow"), on: "end_turn" })).toThrow();
+      expect(() => checkZoneEffectSpec(moved("arrive_draw", {}, "react:nope"))).toThrow();
+      expect(() => checkZoneEffectSpec(moved("arrive_draw", {}, "activate:9:turn"))).toThrow();
+      expect(() => checkZoneCardEffect([moved("arrive_draw", {}, "activate:0:match"), spec("activate_draw")])).toThrow("two activations");
+      expect(describeZoneEffectSpec(moved("arrive_draw", { count: 2 }, "end_turn"))).toBe("A fine turno: pesca 2 carte.");
+      expect(describeZoneEffectSpec(moved("arrive_draw", { count: 1 }, "activate:2:turn"))).toMatch(/^Attivazione \(costa 2 Carica, una volta per turno\): pesca/);
+      expect(describeZoneEffectSpec(moved("arrive_draw", { count: 1 }, "react:foe_played_here"))).toMatch(/^Ogni volta che l'avversario gioca una carta qui: pesca/);
+      expect(zoneEffectSpecMoment(moved("arrive_draw", {}, "game_end"))).toBe("game_end");
+      for (const x of ZONE_REACT_TRIGGERS) expect(zoneOnMoment(`react:${x.value}`)).toBe("react");
+    });
+
+    it("act at the end of the turn, when an ally is played, when activated", () => {
+      const g = game({
+        END: moved("arrive_draw", { count: 2 }, "end_turn"),
+        FAN: moved("arrive_presence", { target: "self", amount: 2, cond: "always" }, "react:ally_played_here"),
+        ACT: moved("arrive_presence", { target: "self", amount: 4, cond: "always" }, "activate:2:turn"),
+      });
+      startZoneTurn(g);
+      const a = g.s.sides.a;
+      a.hand = [];
+      place(g, "a", 0, card("END", 2, 1));
+      const fan = place(g, "a", 1, card("FAN", 2, 1));
+      const act = place(g, "a", 2, card("ACT", 2, 1));
+      act.turn = 0;
+      const x = addToHand(g, "a", card("X", 1, 1))!;
+      a.charge = 5;
+      resolveZoneTurn(g, { a: [{ hid: x.hid, zone: 1 }], b: [] }, { a: [act.uid] });
+      expect(a.hand.length).toBe(2);
+      expect(fan.bonus).toBe(2);
+      expect(act.bonus).toBe(4);
+      expect(g.fx.ACT.activateCost).toBe(2);
+      expect(g.fx.ACT.activateEachTurn).toBe(true);
+    });
+
+    const ONS = ["end_turn", "start_turn", "game_end", "activate:1:turn", ...ZONE_REACT_TRIGGERS.map((x) => `react:${x.value}`)];
+    for (const on of ONS) {
+      it(`plays whole matches with «All'arrivo» effects moved to ${on}`, () => {
+        for (const template of ["arrive_presence", "arrive_eliminate", "arrive_draw", "arrive_move_foe", "arrive_weaken"]) {
+          const a = deck("A");
+          const b = deck("B");
+          const g = createZoneGame({
+            rules: RULES, threats: THREATS, decks: { a, b }, families: FAMILIES, rng: mulberry32(5), pool: [card("POOL1", 2, 3)],
+            effects: zoneEffectsWithSpecs({}, Object.fromEntries([...a, ...b].map((c) => [c.code, { template, params: {}, on }]))),
+          });
+          let guard = 0;
+          while (g.s.turn < g.s.rules.turns && guard++ < 12) {
+            startZoneTurn(g);
+            const plays = { a: chooseZoneBotPlays(g, "a", mulberry32(guard)), b: chooseZoneBotPlays(g, "b", mulberry32(guard + 50)) };
+            resolveZoneTurn(g, plays, { a: chooseZoneBotActivations(g, "a", plays.a), b: chooseZoneBotActivations(g, "b", plays.b) });
+          }
+          expect(g.s.turn, `${template} ${on}`).toBe(g.s.rules.turns);
+        }
+      }, 60_000);
+    }
   });
 
   describe("objectives: more goals, more rewards, effects that wait for them", () => {

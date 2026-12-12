@@ -16,8 +16,11 @@ import {
   ZONE_EFFECT_TEMPLATES,
   ZONE_MAX_CARD_EFFECTS,
   ZONE_OWN_EFFECT,
+  ZONE_REACT_TRIGGERS,
   ZONE_TEMPLATE_MOMENTS,
+  zoneDefaultOn,
   zoneEffectTemplate,
+  zoneOnMoment,
   type ZoneEffectSpec,
   type ZoneTemplateMoment,
   type ZoneTemplateParam,
@@ -222,11 +225,16 @@ function EffectBlock({
 }) {
   const isOwn = spec.template === ZONE_OWN_EFFECT;
   const template = isOwn ? null : zoneEffectTemplate(spec.template);
-  const moment: string = isOwn ? OWN : (template?.moment ?? "arrive");
+  const moment: string = isOwn ? OWN : spec.on ? (zoneOnMoment(spec.on) ?? "arrive") : (template?.moment ?? "arrive");
+  /** The «All'arrivo» effects can act at this moment too («Come all'arrivo»). */
+  const movable = !isOwn && zoneDefaultOn(moment as ZoneTemplateMoment) !== null;
 
-  const pickTemplate = (templateCode: string) => {
-    const t = zoneEffectTemplate(templateCode);
+  const pickTemplate = (value: string) => {
+    // «as:CODE»: an «All'arrivo» effect acting at this moment.
+    const moved = value.startsWith("as:");
+    const t = zoneEffectTemplate(moved ? value.slice(3) : value);
     if (!t) return;
+    const on = moved ? (spec.on && zoneOnMoment(spec.on) === moment ? spec.on : zoneDefaultOn(moment as ZoneTemplateMoment)) : null;
     // Keep the values that still fit the new kind (same name, still allowed).
     const params = defaultZoneParams(t);
     for (const def of t.params) {
@@ -236,8 +244,15 @@ function EffectBlock({
       if (def.kind === "choice" && typeof old === "string" && def.options.some((o) => o.value === old)) params[def.key] = old;
     }
     // «Solo dopo l'obiettivo» stays on while the new kind can wait for it.
-    onChange(spec.after && ZONE_AFTER_OBJECTIVE_MOMENTS.includes(t.moment) ? { template: t.code, params, after: spec.after } : { template: t.code, params });
+    onChange({
+      template: t.code,
+      params,
+      ...(spec.after && ZONE_AFTER_OBJECTIVE_MOMENTS.includes(t.moment) ? { after: spec.after } : {}),
+      ...(on ? { on } : {}),
+    });
   };
+  const [, onCost = "0", onRepeat = "match"] = spec.on?.startsWith("activate:") ? spec.on.split(":") : [];
+  const setOn = (on: string) => onChange({ ...spec, on });
   const canWait = !isOwn && !!template && ZONE_AFTER_OBJECTIVE_MOMENTS.includes(template.moment) && (objective || !!spec.after);
   const pickMoment = (value: string) => {
     if (value === OWN) return onChange({ template: ZONE_OWN_EFFECT, params: {} });
@@ -260,14 +275,48 @@ function EffectBlock({
       </Field>
       {!isOwn && moment !== "none" && (
         <Field label="Che cosa fa">
-          <select aria-label="Che cosa fa" value={spec.template} onChange={(event) => pickTemplate(event.target.value)} className={INPUT}>
+          <select aria-label="Che cosa fa" value={spec.on ? `as:${spec.template}` : spec.template} onChange={(event) => pickTemplate(event.target.value)} className={INPUT}>
             {ZONE_EFFECT_TEMPLATES.filter((t) => t.moment === moment).map((t) => (
               <option key={t.code} value={t.code}>
                 {t.label}
               </option>
             ))}
+            {movable && (
+              <optgroup label="Come gli effetti «All'arrivo»">
+                {ZONE_EFFECT_TEMPLATES.filter((t) => t.moment === "arrive").map((t) => (
+                  <option key={t.code} value={`as:${t.code}`}>
+                    {t.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </Field>
+      )}
+      {spec.on?.startsWith("react:") && (
+        <Field label="Quando scatta">
+          <select aria-label="Quando scatta" value={spec.on.slice(6)} onChange={(event) => setOn(`react:${event.target.value}`)} className={INPUT}>
+            {ZONE_REACT_TRIGGERS.map((x) => (
+              <option key={x.value} value={x.value}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {spec.on?.startsWith("activate:") && (
+        <>
+          <ParamField
+            def={{ kind: "number", key: "onCost", label: "Costa Carica (0 = gratis)", min: 0, max: 6, default: 0 }}
+            value={Number(onCost)}
+            onChange={(value) => setOn(`activate:${value}:${onRepeat}`)}
+          />
+          <ParamField
+            def={{ kind: "choice", key: "onRepeat", label: "Quante volte", default: "match", options: [{ value: "match", label: "una volta per partita" }, { value: "turn", label: "una volta per turno, ogni turno" }] }}
+            value={onRepeat}
+            onChange={(value) => setOn(`activate:${onCost}:${value}`)}
+          />
+        </>
       )}
       {isOwn && ownText && <p className="text-[12px] leading-4 text-muted">{ownText}</p>}
       {canWait && (
@@ -281,7 +330,7 @@ function EffectBlock({
           <span>
             Solo dopo l&apos;obiettivo
             <span className="block font-normal text-muted">
-              {template?.moment === "arrive" ? "Agisce quando completi l'obiettivo della carta (o al suo arrivo, se è già completato)." : "Vale solo da quando hai completato l'obiettivo della carta."}
+              {moment === "arrive" ? "Agisce quando completi l'obiettivo della carta (o al suo arrivo, se è già completato)." : "Vale solo da quando hai completato l'obiettivo della carta."}
             </span>
           </span>
         </label>

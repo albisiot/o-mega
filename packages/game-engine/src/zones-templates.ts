@@ -40,6 +40,7 @@ import {
   extendZoneMatch,
   freeSlots,
   hasFamily,
+  isInPlay,
   isHiddenFrom,
   leadsOnBase,
   log,
@@ -78,7 +79,109 @@ import { peekNextThreat, seeDeckTop, seeRandomHandCards, seeWholeHand } from "./
  * «Obiettivo» is done (another effect of the same card); an «All'arrivo» one acts when the objective
  * is done, or on arrival if it already was (ZONE_AFTER_OBJECTIVE_MOMENTS).
  */
-export type ZoneEffectSpec = { template: string; params: Record<string, number | string>; after?: "objective" };
+export type ZoneEffectSpec = { template: string; params: Record<string, number | string>; after?: "objective"; on?: string };
+
+/**
+ * `on`: an «All'arrivo» effect that acts at another moment instead (ZoneEffectSpec.on):
+ * «end_turn», «start_turn», «game_end», «react:<trigger>» (ZONE_REACT_TRIGGERS) or
+ * «activate:<cost 0-6>:<turn|match>».
+ */
+export const ZONE_REACT_TRIGGERS: { value: string; label: string; text: string }[] = [
+  { value: "ally_played_here", label: "quando giochi un'altra carta qui", text: "Ogni volta che giochi un'altra carta qui" },
+  { value: "ally_played", label: "quando giochi un'altra carta", text: "Ogni volta che giochi un'altra carta" },
+  { value: "foe_played_here", label: "quando l'avversario gioca una carta qui", text: "Ogni volta che l'avversario gioca una carta qui" },
+  { value: "foe_played", label: "quando l'avversario gioca una carta", text: "Ogni volta che l'avversario gioca una carta" },
+  { value: "ally_eliminated", label: "quando un'altra tua carta viene eliminata", text: "Ogni volta che un'altra tua carta viene eliminata" },
+  { value: "foe_eliminated", label: "quando una carta avversaria viene eliminata", text: "Ogni volta che una carta avversaria viene eliminata" },
+  { value: "moved", label: "quando questa carta viene spostata", text: "Ogni volta che viene spostata" },
+  { value: "you_draw", label: "quando peschi una carta in più", text: "Ogni volta che peschi una carta (oltre a quella del turno)" },
+  { value: "foe_draw", label: "quando l'avversario pesca una carta in più", text: "Ogni volta che l'avversario pesca una carta (oltre a quella del turno)" },
+  { value: "discard", label: "quando scarti una carta", text: "Ogni volta che scarti una carta" },
+  { value: "gained", label: "quando questa carta prende Presenza", text: "Ogni volta che prende Presenza" },
+  { value: "lost", label: "quando questa carta perde Presenza", text: "Ogni volta che perde Presenza" },
+];
+
+/** The moment an `on` value stands for; null: not a valid one. */
+export function zoneOnMoment(on: string): ZoneTemplateMoment | null {
+  if (on === "end_turn" || on === "start_turn" || on === "game_end") return on;
+  if (on.startsWith("react:")) return ZONE_REACT_TRIGGERS.some((x) => x.value === on.slice(6)) ? "react" : null;
+  return /^activate:[0-6]:(turn|match)$/.test(on) ? "activate" : null;
+}
+
+/** The `on` an «All'arrivo» effect takes when the editor moves it to `moment`; null: it can't go there. */
+export function zoneDefaultOn(moment: ZoneTemplateMoment): string | null {
+  if (moment === "end_turn" || moment === "start_turn" || moment === "game_end") return moment;
+  if (moment === "react") return `react:${ZONE_REACT_TRIGGERS[0].value}`;
+  if (moment === "activate") return "activate:0:match";
+  return null;
+}
+
+/** «Pesca…» → «pesca…», leaving a number, a sign or an abbreviation as it is. */
+const lowerFirst = (text: string) => (/^[A-ZÈ]/.test(text) && !/^[A-Z]{2}/.test(text) ? text[0].toLowerCase() + text.slice(1) : text);
+
+/** «A fine turno: …» and the like, for an «All'arrivo» text moved to `on`. */
+function onText(on: string, text: string): string {
+  const rest = lowerFirst(text);
+  if (on === "end_turn") return `A fine turno: ${rest}`;
+  if (on === "start_turn") return `All'inizio di ogni turno: ${rest}`;
+  if (on === "game_end") return `A fine partita: ${rest}`;
+  if (on.startsWith("react:")) return `${ZONE_REACT_TRIGGERS.find((x) => x.value === on.slice(6))?.text ?? "Ogni volta"}: ${rest}`;
+  const [, cost, repeat] = on.split(":");
+  const price = cost === "0" ? "gratis" : `costa ${cost} Carica`;
+  return `Attivazione (${price}, una volta per ${repeat === "turn" ? "turno" : "partita"}): ${rest}`;
+}
+
+/** An «All'arrivo» effect built to act at `on` instead. A unit never reacts inside its own reaction. */
+function movedEffect(effect: ZoneEffect, on: string): ZoneEffect {
+  const arrive = effect.arrive;
+  if (!arrive) return {};
+  const moment = zoneOnMoment(on)!;
+  if (on === "end_turn") return { moment, endTurn: arrive };
+  if (on === "start_turn") return { moment, startTurn: arrive };
+  if (on === "game_end") return { moment, gameEnd: arrive };
+  if (on.startsWith("activate:")) {
+    const [, cost, repeat] = on.split(":");
+    return { moment, activate: arrive, ...(Number(cost) > 0 ? { activateCost: Number(cost) } : {}), activateEachTurn: repeat === "turn" };
+  }
+  const trigger = on.slice(6);
+  const fires = (self: ZoneUnit, ev: ZoneEvent): boolean => {
+    const mine = (u: ZoneUnit) => u.side === self.side;
+    switch (trigger) {
+      case "ally_played_here": return ev.type === "arrived" && ev.unit !== self && mine(ev.unit) && ev.unit.zone === self.zone && ev.unit.code !== null;
+      case "ally_played": return ev.type === "arrived" && ev.unit !== self && mine(ev.unit) && ev.unit.code !== null;
+      case "foe_played_here": return ev.type === "arrived" && !mine(ev.unit) && ev.unit.zone === self.zone && ev.unit.code !== null;
+      case "foe_played": return ev.type === "arrived" && !mine(ev.unit) && ev.unit.code !== null;
+      case "ally_eliminated": return ev.type === "eliminated" && ev.unit !== self && mine(ev.unit);
+      case "foe_eliminated": return ev.type === "eliminated" && !mine(ev.unit);
+      case "moved": return ev.type === "moved" && ev.unit === self;
+      case "you_draw": return ev.type === "drawn" && ev.side === self.side && !ev.start;
+      case "foe_draw": return ev.type === "drawn" && ev.side !== self.side && !ev.start;
+      case "discard": return ev.type === "discarded" && ev.side === self.side;
+      case "gained": return ev.type === "gained" && ev.unit === self;
+      case "lost": return ev.type === "lost" && ev.unit === self;
+      default: return false;
+    }
+  };
+  return {
+    moment,
+    react: (g, self, ev) => {
+      if (self.memo.reacting || !fires(self, ev) || !isInPlay(g, self)) return;
+      self.memo.reacting = 1;
+      try {
+        arrive(g, self);
+      } finally {
+        delete self.memo.reacting;
+      }
+    },
+  };
+}
+
+/** What a spec does, built (its moment included). */
+function buildSpec(spec: ZoneEffectSpec, params = spec.params): ZoneEffect {
+  const template = zoneEffectTemplate(spec.template)!;
+  const built = { ...template.build(params), moment: template.moment };
+  return spec.on ? movedEffect(built, spec.on) : built;
+}
 
 /** The moments of the effects that can wait for the card's «Obiettivo». */
 export const ZONE_AFTER_OBJECTIVE_MOMENTS: readonly ZoneTemplateMoment[] = ["arrive", "ongoing", "end_turn", "start_turn", "react", "activate", "game_end"];
@@ -690,7 +793,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "arrive_bounce",
     moment: "arrive",
     label: "Rimanda in mano una carta avversaria",
-    params: [choice("target", "Quale", FOE_ONE, "foe_strongest_here"), num("costUp", "Le costa in più", 0, 3, 0)],
+    params: [choice("target", "Quale", FOE_ONE, "foe_strongest_here"), num("costUp", "Le costa in più", 0, 5, 0)],
     text: (p) =>
       `${capitalized(labelOf(FOE_ONE, s(p, "target")))} torna nella mano dell'avversario${n(p, "costUp") > 0 ? ` e costa ${n(p, "costUp")} in più` : ""}.`,
     build: (p) => ({
@@ -718,7 +821,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "arrive_draw",
     moment: "arrive",
     label: "Pesca carte",
-    params: [num("count", "Quante", 1, 3, 1)],
+    params: [num("count", "Quante", 1, 5, 1)],
     text: (p) => (n(p, "count") === 1 ? "Pesca una carta." : `Pesca ${n(p, "count")} carte.`),
     build: (p) => ({
       arrive: (g, self) => {
@@ -733,7 +836,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     params: [
       choice("who", "Chi scarta", [{ value: "foe", label: "l'avversario" }, { value: "you", label: "tu" }]),
       choice("from", "Da dove", [{ value: "hand", label: "a caso dalla mano" }, { value: "deck", label: "dalla cima del mazzo" }]),
-      num("count", "Quante", 1, 3, 1),
+      num("count", "Quante", 1, 5, 1),
     ],
     text: (p) => {
       const c = n(p, "count");
@@ -760,7 +863,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "arrive_charge",
     moment: "arrive",
     label: "Carica del prossimo turno",
-    params: [choice("who", "A chi", [{ value: "you", label: "a te" }, { value: "foe", label: "all'avversario" }]), num("amount", "Quanta (anche negativa)", -3, 3, 1)],
+    params: [choice("who", "A chi", [{ value: "you", label: "a te" }, { value: "foe", label: "all'avversario" }]), num("amount", "Quanta (anche negativa)", -5, 5, 1)],
     text: (p) =>
       s(p, "who") === "you"
         ? `Il prossimo turno hai ${signed(n(p, "amount"))} Carica.`
@@ -773,7 +876,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "arrive_lasting_charge",
     moment: "arrive",
     label: "Carica in più per sempre",
-    params: [num("amount", "Quanta", 1, 2, 1)],
+    params: [num("amount", "Quanta", 1, 4, 1)],
     text: (p) => `Da ora hai +${n(p, "amount")} Carica in ogni turno.`,
     build: (p) => ({ arrive: (g, self) => addLastingCharge(g, self.side, n(p, "amount")) }),
   },
@@ -781,7 +884,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "arrive_discount",
     moment: "arrive",
     label: "Sconto sul prossimo turno",
-    params: [num("amount", "Quanto", 1, 3, 1)],
+    params: [num("amount", "Quanto", 1, 5, 1)],
     text: (p) => `Il prossimo turno le tue carte costano ${n(p, "amount")} in meno.`,
     build: (p) => ({ arrive: (g, self) => addMark(g, { kind: "cost", side: self.side, turn: g.s.turn + 1, delta: -n(p, "amount") }) }),
   },
@@ -790,7 +893,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     moment: "arrive",
     label: "Mette pedine",
     params: [
-      num("count", "Quante", 1, 3, 1),
+      num("count", "Quante", 1, 5, 1),
       num("presence", "Presenza di ognuna", 1, 8, 2),
       choice("where", "Dove", [
         { value: "here", label: "in questo quartiere" },
@@ -815,7 +918,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     moment: "arrive",
     label: "Crea carte a caso in mano",
     params: [
-      num("count", "Quante", 1, 2, 1),
+      num("count", "Quante", 1, 4, 1),
       num("maxCost", "Costo fino a", 0, 9, 9),
       choice("faction", "Fazione", [
         { value: "any", label: "qualsiasi" },
@@ -915,7 +1018,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     params: [
       choice("whose", "In quale mazzo", [{ value: "foe", label: "dell'avversario" }, { value: "you", label: "tuo" }]),
       choice("what", "Che carta", DECK_CARDS, "dud"),
-      num("count", "Quante", 1, 3, 1),
+      num("count", "Quante", 1, 5, 1),
       choice("where", "Dove", [{ value: "random", label: "in un punto a caso" }, { value: "top", label: "in cima" }]),
     ],
     text: (p) => `${capitalized(deckText(p))}.`,
@@ -929,7 +1032,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     label: "Scarta o esilia dalla cima del tuo mazzo",
     params: [
       choice("action", "Cosa fa", [{ value: "discard", label: "scarta" }, { value: "exile", label: "esilia (fuori dalla partita)" }]),
-      num("count", "Quante carte", 1, 3, 1),
+      num("count", "Quante carte", 1, 5, 1),
       choice("gain", "Poi questa carta prende", [
         { value: "cost", label: "Presenza pari al loro Costo" },
         { value: "presence", label: "Presenza pari alla loro Presenza" },
@@ -1003,7 +1106,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "foe_hand_priciest", label: "la carta di Costo più alto nella mano dell'avversario" },
         { value: "foe_here", label: "una carta avversaria a caso qui" },
       ]),
-      num("costDelta", "Costo della copia: in più (o in meno, negativo)", -3, 3, 0),
+      num("costDelta", "Costo della copia: in più (o in meno, negativo)", -5, 5, 0),
     ],
     text: (p) => {
       const what =
@@ -1135,7 +1238,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "more", label: "costano di più" },
         { value: "random", label: "prendono un Costo a caso da 1 a 6" },
       ]),
-      num("amount", "Quanto", 1, 3, 1),
+      num("amount", "Quanto", 1, 5, 1),
     ],
     text: (p) => {
       const all = s(p, "which") === "all";
@@ -1204,7 +1307,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "cost_zero", label: "costa 0" },
         { value: "swap_top", label: "si scambia con la prima carta del mazzo" },
       ]),
-      num("draw", "Poi chi l'ha persa pesca", 0, 2, 0),
+      num("draw", "Poi chi l'ha persa pesca", 0, 4, 0),
     ],
     text: (p) => {
       const many = s(p, "which") === "ends";
@@ -1324,7 +1427,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
       ]),
       choice("side", "Da che parte", [{ value: "you", label: "dalla tua" }, { value: "foe", label: "dell'avversario" }]),
       choice("where", "Dove", [{ value: "here", label: "in questo quartiere" }, { value: "random", label: "in un quartiere a caso" }]),
-      num("count", "Quante", 1, 2, 1),
+      num("count", "Quante", 1, 4, 1),
     ],
     text: (p) => {
       const c = n(p, "count");
@@ -1589,7 +1692,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "brand", label: "quando la gioca, questa carta raddoppia la sua Presenza" },
       ]),
       choice("which", "Quale", HAND_PICKS),
-      num("amount", "N (per il veleno)", 1, 3, 1),
+      num("amount", "N (per il veleno)", 1, 5, 1),
     ],
     text: (p) => {
       const which = labelOf(HAND_PICKS, s(p, "which"));
@@ -1651,7 +1754,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "presence_more", label: "+N Presenza" },
         { value: "presence_double", label: "Presenza raddoppiata" },
       ]),
-      num("amount", "N", 1, 3, 1),
+      num("amount", "N", 1, 5, 1),
     ],
     text: (p) => {
       const deck = { you: "del tuo mazzo", foe: "del mazzo dell'avversario", both: "di ogni mazzo" }[s(p, "whose")] ?? "";
@@ -1689,7 +1792,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "arrive_grow_per",
     moment: "arrive",
     label: "Prende Presenza per ogni…",
-    params: [num("amount", "Quanto ciascuna", 1, 3, 1), choice("per", "Per ogni", PER_OPTIONS, "covered")],
+    params: [num("amount", "Quanto ciascuna", 1, 5, 1), choice("per", "Per ogni", PER_OPTIONS, "covered")],
     text: (p) => `+${n(p, "amount")} Presenza per ogni ${labelOf(PER_TEXTS, s(p, "per"))}.`,
     build: (p) => ({
       arrive: (g, self) => {
@@ -1709,7 +1812,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "eliminate", label: "vengono eliminate" },
         { value: "move_here", label: "una a caso si sposta in questo quartiere" },
       ]),
-      AMOUNT(1, 3),
+      AMOUNT(1, 5),
     ],
     text: (p) => {
       const whose = s(p, "whose");
@@ -1998,7 +2101,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "turn_cost", label: "giochi solo carte con Costo pari al numero del turno" },
         { value: "foe_turn_cost", label: "l'avversario gioca qui solo carte con Costo pari al numero del turno" },
       ]),
-      num("count", "N (le carte)", 1, 4, 3),
+      num("count", "N (le carte)", 1, 6, 3),
     ],
     text: (p) => {
       const c = n(p, "count");
@@ -2069,7 +2172,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     moment: "ongoing",
     label: "Sconto (o rincaro) sulle carte da giocare",
     params: [
-      num("amount", "Quanto", 1, 3, 1),
+      num("amount", "Quanto", 1, 5, 1),
       choice("scope", "Dove", [{ value: "here", label: "in questo quartiere" }, { value: "all", label: "in tutti i quartieri" }]),
       choice("who", "Per chi", [{ value: "you", label: "le tue carte, in meno" }, { value: "both", label: "le carte di tutti, in meno" }, { value: "foe", label: "le carte avversarie, in più" }]),
       num("minCost", "Solo le carte di Costo almeno (0 = tutte)", 0, 9, 0),
@@ -2278,7 +2381,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "double", label: "raddoppia la sua Presenza se ne è avanzata" },
         { value: "transform", label: "diventa un personaggio a caso di Costo pari alla Carica avanzata" },
       ]),
-      num("amount", "N", 1, 3, 1),
+      num("amount", "N", 1, 5, 1),
     ],
     text: (p) => {
       const a = n(p, "amount");
@@ -2467,7 +2570,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "start_charge",
     moment: "start_turn",
     label: "Carica in più",
-    params: [num("amount", "Quanta", 1, 2, 1), choice("cond", "Quando", CONDITIONS, "losing")],
+    params: [num("amount", "Quanta", 1, 4, 1), choice("cond", "Quando", CONDITIONS, "losing")],
     text: (p) => `A inizio turno${when(p)}: +${n(p, "amount")} Carica in quel turno.`,
     build: (p) => ({
       startTurn: (g, self) => {
@@ -2481,7 +2584,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "react_ally_played",
     moment: "react",
     label: "Quando giochi un'altra carta",
-    params: [AMOUNT(1, 3), choice("where", "Dove", [{ value: "here", label: "qui" }, { value: "all", label: "ovunque" }])],
+    params: [AMOUNT(1, 5), choice("where", "Dove", [{ value: "here", label: "qui" }, { value: "all", label: "ovunque" }])],
     text: (p) => `Quando giochi un'altra carta${s(p, "where") === "here" ? " in questo quartiere" : ""}: +${n(p, "amount")} Presenza.`,
     build: (p) => ({
       react: (g, self, ev) => {
@@ -2495,7 +2598,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "react_foe_played",
     moment: "react",
     label: "Quando l'avversario gioca qui",
-    params: [AMOUNT(1, 3), choice("mode", "Cosa succede", [{ value: "grow", label: "questa carta cresce" }, { value: "weaken", label: "quella carta si indebolisce" }])],
+    params: [AMOUNT(1, 5), choice("mode", "Cosa succede", [{ value: "grow", label: "questa carta cresce" }, { value: "weaken", label: "quella carta si indebolisce" }])],
     text: (p) =>
       s(p, "mode") === "grow"
         ? `Quando l'avversario gioca una carta in questo quartiere: +${n(p, "amount")} Presenza.`
@@ -2873,7 +2976,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "react_strongest_played",
     moment: "react",
     label: "Colpisce la carta più forte appena giocata",
-    params: [AMOUNT(1, 3)],
+    params: [AMOUNT(1, 5)],
     text: (p) =>
       `Quando una carta appena giocata (di chiunque) è la più forte in gioco, perde ${n(p, "amount")} Presenza; poi perdono ${n(p, "amount")} Presenza anche tutte le carte già colpite così.`,
     build: (p) => ({
@@ -2926,7 +3029,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     moment: "react",
     label: "Quando scarti una carta",
     params: [
-      AMOUNT(1, 3),
+      AMOUNT(1, 5),
       choice("mode", "Cosa succede", [{ value: "grow", label: "questa carta prende +N Presenza" }, { value: "double", label: "questa carta raddoppia la sua Presenza" }, { value: "draw", label: "peschi una carta" }]),
       choice("limit", "Quante volte", LIMITS),
     ],
@@ -2972,7 +3075,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "dud_deck", label: "nel mazzo di chi l'ha giocata entrano N personaggi con 0 Presenza" },
         { value: "transform_dud", label: "la carta giocata diventa un personaggio a caso con 0 Presenza" },
       ]),
-      AMOUNT(1, 3),
+      AMOUNT(1, 5),
       choice("limit", "Quante volte", LIMITS),
     ],
     text: (p) => {
@@ -3194,7 +3297,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "activate_draw",
     moment: "activate",
     label: "Pesca carte",
-    params: [num("count", "Quante", 1, 3, 2)],
+    params: [num("count", "Quante", 1, 5, 2)],
     text: (p) => `Attivazione: pesca ${n(p, "count") === 1 ? "una carta" : `${n(p, "count")} carte`}.`,
     build: (p) => ({
       activate: (g, self) => {
@@ -3206,7 +3309,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     code: "activate_charge",
     moment: "activate",
     label: "Carica del prossimo turno",
-    params: [num("amount", "Quanta", 1, 4, 2)],
+    params: [num("amount", "Quanta", 1, 6, 2)],
     text: (p) => `Attivazione: il prossimo turno hai +${n(p, "amount")} Carica.`,
     build: (p) => ({ activate: (g, self) => addMark(g, { kind: "charge", side: self.side, turn: g.s.turn + 1, delta: n(p, "amount") }) }),
   },
@@ -3325,7 +3428,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     params: [
       choice("whose", "In quale mazzo", [{ value: "you", label: "tuo" }, { value: "foe", label: "dell'avversario" }]),
       choice("what", "Che carta", DECK_CARDS, "random"),
-      num("count", "Quante", 1, 3, 1),
+      num("count", "Quante", 1, 5, 1),
       choice("where", "Dove", [{ value: "random", label: "in un punto a caso" }, { value: "top", label: "in cima" }]),
     ],
     // The tag says «Inizio partita».
@@ -3341,7 +3444,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     params: [
       num("amount", "Presenza in più", 0, 5, 2),
       num("weaken", "Poi toglie a una carta avversaria lì (0 = niente)", 0, 5, 0),
-      num("draw", "Poi peschi (0 = niente)", 0, 2, 0),
+      num("draw", "Poi peschi (0 = niente)", 0, 4, 0),
     ],
     text: (p) => {
       const w = n(p, "weaken");
@@ -3410,7 +3513,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     label: "Costa meno (o più) per ogni…",
     params: [
       choice("mode", "Come", [{ value: "less", label: "costa meno" }, { value: "more", label: "costa di più" }]),
-      num("amount", "Quanto ciascuno", 1, 3, 1),
+      num("amount", "Quanto ciascuno", 1, 5, 1),
       choice("per", "Per ogni", HAND_COST_PER),
       num("costN", "Quale Costo (per «tua carta in gioco di un certo Costo»)", 0, 6, 3),
       num("min", "Costo minimo (quando costa meno)", 0, 3, 0),
@@ -3460,7 +3563,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     moment: "hand",
     label: "Cambia mentre resta in mano",
     params: [
-      num("cost", "Costo a ogni turno", -3, 3, -1),
+      num("cost", "Costo a ogni turno", -5, 5, -1),
       num("presence", "Presenza a ogni turno", -5, 5, -2),
       choice("discard", "Poi", [{ value: "stay", label: "resta in mano" }, { value: "discard", label: "la scarti" }]),
     ],
@@ -3505,7 +3608,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "grow", label: "prende +N Presenza" },
         { value: "cheaper", label: "costa N in meno" },
       ]),
-      num("amount", "N", 1, 3, 1),
+      num("amount", "N", 1, 5, 1),
     ],
     text: (p) => {
       const a = n(p, "amount");
@@ -3609,7 +3712,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
         { value: "reshuffle", label: "la prima volta torna nel mazzo e peschi un'altra carta" },
         { value: "become_deck", label: "diventa una copia di una carta a caso del tuo mazzo, con il suo Costo e la sua Presenza" },
       ]),
-      num("amount", "N", 1, 3, 1),
+      num("amount", "N", 1, 5, 1),
     ],
     text: (p) => {
       const a = n(p, "amount");
@@ -3790,6 +3893,8 @@ export function checkZoneEffectSpec(value: unknown): ZoneEffectSpec {
   const template = typeof code === "string" ? zoneEffectTemplate(code) : null;
   if (!template) throw new Error("unknown effect template");
   if (after !== undefined && after !== null && (after !== "objective" || !ZONE_AFTER_OBJECTIVE_MOMENTS.includes(template.moment))) throw new Error("invalid effect values");
+  const on = (value as { on?: unknown }).on;
+  if (on !== undefined && on !== null && (typeof on !== "string" || template.moment !== "arrive" || !zoneOnMoment(on))) throw new Error("invalid effect values");
   const given = params === undefined || params === null ? {} : params;
   if (typeof given !== "object" || Array.isArray(given)) throw new Error("invalid effect values");
   const out: Params = {};
@@ -3806,23 +3911,29 @@ export function checkZoneEffectSpec(value: unknown): ZoneEffectSpec {
       out[def.key] = v;
     }
   }
-  return after === "objective" ? { template: template.code, params: out, after } : { template: template.code, params: out };
+  return {
+    template: template.code,
+    params: out,
+    ...(after === "objective" ? { after: "objective" as const } : {}),
+    ...(typeof on === "string" ? { on } : {}),
+  };
 }
 
 /** The text on the card for a spec; null for «Nessun effetto». */
 export function describeZoneEffectSpec(spec: ZoneEffectSpec): string | null {
   const template = zoneEffectTemplate(spec.template);
   if (!template || template.code === "none") return null;
-  const text = template.text(spec.params);
+  const text = spec.on ? onText(spec.on, template.text(spec.params)) : template.text(spec.params);
+  if (spec.after === "objective" && spec.on) return `Dopo l'obiettivo, ${lowerFirst(text)}`;
   if (spec.after !== "objective") return text;
-  // «Pesca…» → «pesca…», but not a number or «+2».
-  const rest = /^[A-ZÈ]/.test(text) && !/^[A-Z]{2}/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
+  const rest = lowerFirst(text);
   if (template.moment === "arrive") return `Quando completi l'obiettivo (o al suo arrivo, se l'hai già completato): ${rest}`;
   return `Dopo l'obiettivo, ${rest}`;
 }
 
 /** The moment a spec's effect acts in. */
 export function zoneEffectSpecMoment(spec: ZoneEffectSpec): ZoneTemplateMoment | null {
+  if (spec.on) return zoneOnMoment(spec.on);
   const moment = zoneEffectTemplate(spec.template)?.moment ?? null;
   return spec.after === "objective" && moment === "arrive" ? "objective" : moment;
 }
@@ -3848,7 +3959,7 @@ export function checkZoneCardEffect(value: unknown): ZoneEffectSpec[] {
     const count = (test: (spec: ZoneEffectSpec) => boolean) => specs.filter(test).length;
     if (count((x) => x.template === "none") > 0) throw new Error("no effect among others");
     if (count((x) => x.template === ZONE_OWN_EFFECT) > 1) throw new Error("own effect twice");
-    if (count((x) => zoneEffectTemplate(x.template)?.moment === "activate") > 1) throw new Error("two activations");
+    if (count((x) => zoneEffectSpecMoment(x) === "activate") > 1) throw new Error("two activations");
     if (count((x) => zoneEffectTemplate(x.template)?.moment === "objective") > 1) throw new Error("two objectives");
   }
   if (specs.some((x) => x.after) && !specs.some((x) => zoneEffectTemplate(x.template)?.moment === "objective")) throw new Error("reward without objective");
@@ -4011,8 +4122,7 @@ export function zoneEffectsWithSpecs(base: ZoneEffects, specs: Record<string, Zo
     for (const spec of list) {
       if (spec.template === "none") continue;
       if (spec.after) {
-        const template = zoneEffectTemplate(spec.template)!;
-        later.push({ ...template.build(spec.params), moment: template.moment });
+        later.push(buildSpec(spec));
         continue;
       }
       if (spec.template === ZONE_OWN_EFFECT) {
@@ -4022,8 +4132,7 @@ export function zoneEffectsWithSpecs(base: ZoneEffects, specs: Record<string, Zo
         parts.push(list.length > 1 && when && !own.moment ? { ...own, moment: when } : own);
         continue;
       }
-      const template = zoneEffectTemplate(spec.template)!;
-      parts.push({ ...template.build(spec.params), moment: template.moment });
+      parts.push(buildSpec(spec));
     }
     if (parts.length === 0) delete out[code];
     else out[code] = mergeZoneEffects(parts);
@@ -4048,11 +4157,7 @@ export function zoneEffectsWithSpecs(base: ZoneEffects, specs: Record<string, Zo
     const plus = list.filter((spec) => spec.template !== "none" && spec.template !== ZONE_OWN_EFFECT && !spec.after);
     if (plus.length === list.length && plus.length > 0) {
       out[`${code}+1`] = mergeZoneEffects(
-        plus.map((spec) => {
-          const template = zoneEffectTemplate(spec.template)!;
-          const params = Object.fromEntries(Object.entries(spec.params).map(([k, v]) => [k, typeof v === "number" ? v + 1 : v]));
-          return { ...template.build(params), moment: template.moment };
-        }),
+        plus.map((spec) => buildSpec(spec, Object.fromEntries(Object.entries(spec.params).map(([k, v]) => [k, typeof v === "number" ? v + 1 : v])))),
       );
     }
   }
