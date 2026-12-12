@@ -551,7 +551,20 @@ const OBJECTIVE_GOALS: { value: string; label: string; text: (c: number) => stri
  * The rewards of «Obiettivo», once: `amount` is «Quanto». Anything else a card can do goes in its
  * other effects marked «Solo dopo l'obiettivo» (ZoneEffectSpec.after).
  */
-const OBJECTIVE_REWARDS: { value: string; label: string; text: (a: number) => string; give: (g: ZoneGame, side: Side, unit: ZoneUnit | null, a: number) => void }[] = [
+/** This card, wherever it is: in play (`unit`) or in the hand (the entry of `card`). */
+function changeThisCard(g: ZoneGame, side: Side, unit: ZoneUnit | null, card: ZoneCard, presence: number, cost: number): void {
+  if (unit) {
+    if (presence) changePresence(g, unit, presence, unit);
+    if (cost) unit.cost = Math.max(0, unit.cost + cost);
+    return;
+  }
+  const entry = g.s.sides[side].hand.find((h) => h.card === card);
+  if (!entry) return;
+  entry.bonus += presence;
+  entry.costDelta += cost;
+}
+
+const OBJECTIVE_REWARDS: { value: string; label: string; text: (a: number) => string; give: (g: ZoneGame, side: Side, unit: ZoneUnit | null, a: number, card: ZoneCard) => void }[] = [
   { value: "charge", label: "Carica in più per sempre", text: (a) => `da ora hai +${a} Carica in ogni turno`, give: (g, side, _u, a) => addLastingCharge(g, side, a) },
   { value: "charge_next", label: "Carica in più nel prossimo turno", text: (a) => `+${a} Carica nel prossimo turno`, give: (g, side, _u, a) => void g.s.marks.push({ kind: "charge", side, turn: g.s.turn + 1, delta: a }) },
   { value: "draw", label: "pescare carte", text: (a) => `pesca ${a === 1 ? "una carta" : `${a} carte`}`, give: (g, side, _u, a) => {
@@ -560,7 +573,11 @@ const OBJECTIVE_REWARDS: { value: string; label: string; text: (a: number) => st
   { value: "presence", label: "Presenza a tutte le tue carte in gioco", text: (a) => `+${a} Presenza a tutte le tue carte in gioco`, give: (g, side, _u, a) => {
     for (const u of unitsOf(g, side)) changePresence(g, u, a, null);
   } },
-  { value: "self", label: "Presenza a questa carta, se è in gioco", text: (a) => `+${a} Presenza a questa carta, se è in gioco`, give: (g, _side, u, a) => void (u && changePresence(g, u, a, u)) },
+  { value: "self", label: "questa carta: +N Presenza (in gioco o in mano)", text: (a) => `questa carta prende +${a} Presenza, anche se è in mano`, give: (g, side, u, a, card) => changeThisCard(g, side, u, card, a, 0) },
+  { value: "self_weaker", label: "questa carta: −N Presenza (in gioco o in mano)", text: (a) => `questa carta perde ${a} Presenza, anche se è in mano`, give: (g, side, u, a, card) => changeThisCard(g, side, u, card, -a, 0) },
+  { value: "self_cheaper", label: "questa carta: Costo −N (in gioco o in mano)", text: (a) => `questa carta costa ${a} in meno, anche se è in mano`, give: (g, side, u, a, card) => changeThisCard(g, side, u, card, 0, -a) },
+  { value: "self_pricier", label: "questa carta: Costo +N (in gioco o in mano)", text: (a) => `questa carta costa ${a} in più, anche se è in mano`, give: (g, side, u, a, card) => changeThisCard(g, side, u, card, 0, a) },
+  { value: "self_both", label: "questa carta: +N Presenza e Costo +N (in gioco o in mano)", text: (a) => `questa carta prende +${a} Presenza e costa ${a} in più, anche se è in mano`, give: (g, side, u, a, card) => changeThisCard(g, side, u, card, a, a) },
   { value: "weaken_foes", label: "Presenza in meno a tutte le carte avversarie", text: (a) => `tutte le carte avversarie perdono ${a} Presenza`, give: (g, side, u, a) => {
     for (const x of unitsOf(g, otherSide(side))) changePresence(g, x, -a, u);
   } },
@@ -3714,7 +3731,7 @@ export const ZONE_EFFECT_TEMPLATES: ZoneEffectTemplate[] = [
     build: (p) => ({
       objective: {
         done: (g, side, _card, unit) => OBJECTIVE_GOALS.find((x) => x.value === s(p, "goal"))?.done(g, side, unit, n(p, "goalCount")) ?? false,
-        reward: (g, side, _card, unit) => OBJECTIVE_REWARDS.find((x) => x.value === s(p, "reward"))?.give(g, side, unit, n(p, "amount")),
+        reward: (g, side, card, unit) => OBJECTIVE_REWARDS.find((x) => x.value === s(p, "reward"))?.give(g, side, unit, n(p, "amount"), card),
       },
     }),
   },

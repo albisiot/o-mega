@@ -1671,6 +1671,19 @@ describe("the EDITOR's effect templates", () => {
       expect(h.costDelta).toBe(-2);
     });
 
+    it("changes the card itself, in the hand or in play", () => {
+      const g = game({
+        CHEAP: spec("objective", { goal: "turn", goalCount: 1, reward: "self_cheaper", amount: 2 }),
+        BIG: spec("objective", { goal: "turn", goalCount: 1, reward: "self_both", amount: 3 }),
+      });
+      startZoneTurn(g);
+      const cheap = addToHand(g, "a", card("CHEAP", 5, 4))!;
+      const big = place(g, "a", 0, card("BIG", 2, 3));
+      resolveZoneTurn(g, { a: [], b: [] });
+      expect([cheap.costDelta, cheap.bonus]).toEqual([-2, 0]);
+      expect([big.cost, big.bonus]).toEqual([5, 3]);
+    });
+
     it("runs the effects marked «Solo dopo l'obiettivo» once it is done", () => {
       const effects = [
         spec("objective", { goal: "in_play", goalCount: 2, reward: "none", amount: 1 }),
